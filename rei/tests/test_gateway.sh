@@ -241,6 +241,7 @@ fi
 [ "$program" = tracer ] && echo "tracer: the mention in channel 7, which TRACER_CHANNELS=6 leaves out, went unanswered"
 [ "$program" = tracer-all ] && echo "tracer-all: TRACER_CHANNELS=all answered the mention in channel 7 with its help"
 [ "$drop_after" = zombie ] && echo "$program: left the connection stalled mid-frame, identified on the next, kept it"
-[ "$program" = both ] && echo "both: Tracer answered \"@Tracer delete #12\" and ReiWimsy \"see #12\", each as itself"
+[ "$program" = both ] && echo "both: Tracer answered \"@Tracer delete #12\" and ReiWimsy \"see #12\", each as itself;" \
+	"the log sent with no mention became report #1, the other file got no answer"
 { [ "$drop_after" = unready ] || [ "$drop_after" = stalled ]; } && said=$watched
 echo "$program: ended with 1 when its gateway stopped: $(grep "$said" "$tmp/bot.log")"

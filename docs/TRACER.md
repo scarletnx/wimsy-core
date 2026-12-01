@@ -152,9 +152,9 @@ log says what that answer would have been, with its values:
 
     tracer: message 1234 in channel 5678, with no mention: no report and no reply; a mention would have been told: No ScarletNX log here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith
 
-A message that mentions Tracer is its own gateway's, as ever. Left out, with nothing said: text in a message's body (a
-paste short enough for one message has no runtime header for the log summary to know it by), a message whose files
-hold no log by their names (screenshots alone), a bot's or a webhook's, and a direct message. A reply to one of a
+A message that mentions Tracer is its own gateway's. Left out, with nothing said: text in a message's body (Tracer
+reads files; a paste too long for one message comes as `message.txt`, above), a message whose files hold no log by
+their names (screenshots alone), a bot's or a webhook's, and a direct message. A reply to one of a
 report's messages adds to it only with a mention ([Adding to a report](#adding-to-a-report)), so one with no mention is
 left out, the log saying which report. The start's log line says the channels, or that `TRACER_AUTO` is not set.
 
