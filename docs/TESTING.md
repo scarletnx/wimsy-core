@@ -27,7 +27,9 @@ On FreeBSD, `make -C tracer test CXXRT=-lc++` ([Build](./BUILD.md#tracer)). The 
 ## ReiWimsy
 
 `rei/tests/test_rei.c`, no Concord: the parsing (a Tracer report's number no issue), the gateway's events (read from
-their JSON: Concord decodes none of them, as its decoder crashes on messages of 2 to 3 KB) and the messages waiting for
+their JSON: Concord decodes none of them, as its decoder crashes on messages of 2 to 3 KB; which go to Tracer for
+their files, and which never do: one that mentions it, one with no file, a direct message, a bot's or a webhook's, no
+other bot) and the messages waiting for
 an answer, the replies and their edits, GitHub's ETags and pages, Discord's waits and answers, and the state file. The
 cards: drawn, posted, edited, moved to the end at their activity, deleted a day after they close, posted again when
 deleted by hand; the nightly channel from a state of one card per nightly (two cards left, the nightly's then main's,
@@ -73,7 +75,13 @@ temporary folder:
   naming the game), deletion by the sender and the guild's administrators and by no one else; a reply alone that makes
   a report of the message it replies to (its files, its author, its words, the hourly limit of the one who asked) and
   its refusals (another channel or server, a bot's message, one gone or kept from the bot, one without files as the
-  Message Content intent shows it, one that is a report already); a Share Log zip's screenshots kept beside its log
+  Message Content intent shows it, one that is a report already); a log with no mention in `TRACER_AUTO`'s channels
+  (a report, its footer, its words without their mentions, the same message again, taken back with it) and every end
+  that says nothing on Discord, its log line checked word for word (a file that is no log, two such files, a log naming
+  no game and one its words name, files not read, the disk's floor, the hourly limit shared with the mentions, a reply
+  to a report's message, its answer's or an answer not kept), what never waits for one (screenshots alone, a mention, a
+  direct message, a bot's; `message.txt` and plain text taken), and `TRACER_AUTO` read against `TRACER_CHANNELS`;
+  a Share Log zip's screenshots kept beside its log
   (by their names, a PPM as a PNG, their metadata out, a broken one and a Mac's fork named or left), twelve of them
   past the room of eight, an update with no room left, a picture attached as a log taken as a screenshot, a zip that
   brings screenshots to a report full of logs, one too large said with its size, one whose bytes fail the zip's check;
@@ -199,8 +207,12 @@ In a job of its own, on each pull request and each push to main, the bots built 
   with no answer, which Concord also waits on forever.
 - `both`: `reiwimsy` with `TRACER_TOKEN`, Tracer beside ReiWimsy in one process. The fake knows two tokens, each its
   own user in `users/@me` and in its gateway's READY; once both are ready, each gateway brings `<@200> delete #12`,
-  which mentions Tracer, and `see #12`. Tracer has to answer the first and ReiWimsy the second, each with its own token,
-  and ReiWimsy never the first; then the gateways close under both and the program ends with status 1.
+  which mentions Tracer, `see #12`, and with no mention a file that is no log and a ScarletNX log, Tracer's gateway
+  given the text and files of the mention alone, as Discord gives a bot without the Message Content intent. With
+  `TRACER_AUTO=6`, Tracer has to answer the first and ReiWimsy the second, each with its own token, and ReiWimsy never
+  the first; the log, handed over by ReiWimsy's gateway, has to become report #1, answered by Tracer with its footer,
+  downloaded once and in the site with its home folder as `~`; the other file has to get no answer and its log line;
+  then the gateways close under both and the program ends with status 1.
 - `nightly`: `reiwimsy`'s first round on a nightly channel as cards of one per nightly left it, its state keeping one of
   them: the channel has to hold someone's message, then the newest nightly's card, then main's, the old cards (the one
   its state keeps among them) and a webhook's deleted.

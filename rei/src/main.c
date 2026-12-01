@@ -2,7 +2,8 @@
    Copyright 2026 the ScarletNX contributors */
 /* reiwimsy: ReiWimsy (bot.h), and Tracer beside it (tracer/src/bot.h) when its env file has TRACER_TOKEN. One process,
    two bots: each its own token, gateway and Concord client, so each answers on Discord as itself; a message that
-   mentions Tracer is Tracer's alone.
+   mentions Tracer is Tracer's alone. With TRACER_AUTO, ReiWimsy's gateway, which alone is shown the files of a message
+   that does not mention Tracer, hands each such message with files to Tracer (tb_auto).
 
     REIWIMSY_TOKEN=... REIWIMSY_REPO=OWNER/NAME [REIWIMSY_NIGHTLY=OWNER/NAME] [REIWIMSY_CHANNELS=id,id]
     [GITHUB_TOKEN=...] [REIWIMSY_CARDS_PRS=id] [REIWIMSY_CARDS_ISSUES=id] [REIWIMSY_CARDS_NIGHTLY=id]
@@ -77,6 +78,7 @@ int main(int argc, char** argv) {
                  "leave the messages that mention it to it%s",
                  "");
         rb_leave_to(user);
+        if (tb_auto_on()) rb_hand_files(tb_auto);
         rei_log("Tracer: beside ReiWimsy, with its own token; the messages that mention it (user %llu) are its own",
                 (unsigned long long)user);
         if ((code = pthread_create(&thread, NULL, tracer_gateway, tr)))

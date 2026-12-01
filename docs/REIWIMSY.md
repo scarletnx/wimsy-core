@@ -31,7 +31,8 @@ main has not ended (its run and when it began; when GitHub does not list them, i
 version (the nightly while there is none), `!release #355` a pull request's builds. With a GitHub token it edits a
 reply of the last week when what it links changes, looking every 10 minutes.
 
-It reads the text of messages only to find those numbers, and sends GitHub's API only the numbers. It keeps no message
+It reads the text of messages only to find those numbers, and sends GitHub's API only the numbers; beside Tracer, with
+`TRACER_AUTO`, a message's files go to Tracer ([Tracer beside it](#tracer-beside-it)). It keeps no message
 and logs nothing said, and pings no one.
 
 ## Cards
@@ -84,7 +85,10 @@ mentions Tracer is Tracer's alone: ReiWimsy gives it no reply, as Tracer's comma
 number (`@Tracer delete #12`), and it reads no number after `report`, `reports` or `Tracer` either. Tracer's keys,
 `TRACER_*`, are [Tracer's](./TRACER.md#settings), in the same file; one without `TRACER_TOKEN` stops the program,
 naming it, as a setting quietly not taken. Tracer's workers run `reiwimsy --report`, and their environment holds
-neither bot's settings nor tokens ([Security](./SECURITY.md#tracers-workers)). The start's lines say whether Tracer
+neither bot's settings nor tokens ([Security](./SECURITY.md#tracers-workers)). With Tracer's `TRACER_AUTO`, ReiWimsy's
+gateway, which alone is shown the files of a message that does not mention Tracer, hands Tracer each person's message
+with files in a server that does not mention it, whatever ReiWimsy answers, and Tracer makes a report of a log in
+those channels ([Tracer](./TRACER.md#a-log-in-a-help-channel)). The start's lines say whether Tracer
 runs (`Tracer: beside ReiWimsy, with its own token; the messages that mention it (user N) are its own`, or `Tracer:
 none, as TRACER_TOKEN is not set`); each bot's lines open with its name, `reiwimsy:` or `tracer:`.
 

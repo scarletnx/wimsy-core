@@ -27,10 +27,12 @@ has a ScarletNX log and no mention (the REST API gives it; the CDN, its log); on
 person's reply to the same message.
 
 both, for reiwimsy running Tracer beside ReiWimsy: two tokens, each its own user (ReiWimsy's 100, Tracer's 200) in
-users/@me and in its gateway's READY. Once both are ready, each gateway brings the same two messages, as Discord sends
-a message to every bot that reads the channel: 80, "<@200> delete #12", which mentions Tracer, and 81, "see #12". Each
-answer is a line naming the bot whose token posted it. GitHub answers issue 12. Two seconds after Tracer has answered
-80 and ReiWimsy 81 (or 30 s), the drop.
+users/@me and in its gateway's READY. Once both are ready, each gateway brings the same four messages, as Discord sends
+a message to every bot that reads the channel: 80, "<@200> delete #12", which mentions Tracer, 81, "see #12", 83 with
+a file that is no log (mods.txt) and 82 with a ScarletNX log (game.log), neither mentioning anyone. Tracer's gateway is
+given the text and files of 80 alone, as Discord gives a bot without the Message Content intent. Each answer is a line
+naming the bot whose token posted it. GitHub answers issue 12. Two seconds after Tracer has answered 80 and 82 and
+ReiWimsy 81 (or 30 s), the drop.
 
 nightly: the nightly channel 5 as cards of one per nightly left it: a webhook's old card, the bot's card of nightly C
 (the one test_gateway.sh's state keeps), the same card again (one the state forgot), and someone talking. GitHub answers
@@ -88,6 +90,26 @@ LOGGED = {
         }
     ],
 }
+# both: the files of messages 82 and 83, by their paths on the CDN
+CDN = {
+    LOG_PATH: LOG,
+    "/attachments/6/82/game.log": LOG,
+    "/attachments/6/83/mods.txt": "a list of mods\n",
+}
+
+
+def attached(message, name):
+    """message's attachment name, as Discord lists it, its bytes CDN's"""
+    path = f"/attachments/6/{message}/{name}"
+    return {"id": message + "1", "filename": name, "size": len(CDN[path]), "url": "https://cdn.discordapp.com" + path}
+
+
+def given(user, message):
+    """message as the gateway of user gives it: Tracer (200), with no Message Content intent, is given the text and
+    files of a message that mentions it alone"""
+    if user != TRACER_ME["id"] or any(m["id"] == user for m in message["mentions"]):
+        return message
+    return dict(message, content="", attachments=[])
 
 
 def reply(message, author):
@@ -289,7 +311,7 @@ async def gateway(reader, writer, headers):
         cue.set()
 
     async def both():
-        """the two messages through each bot's gateway, then each answer, named by the bot that posted it"""
+        """the four messages through each bot's gateway, then each answer, named by the bot that posted it"""
         person = {"id": "8", "username": "someone8"}
         mention = {
             "id": "80",
@@ -303,11 +325,14 @@ async def gateway(reader, writer, headers):
             "attachments": [],
         }
         plain = dict(mention, id="81", content="see #12", mentions=[])
+        # the file that is no log first: Tracer reads them in order, so it has read it by the time it answers 82
+        mods = dict(plain, id="83", content="my mods", attachments=[attached("83", "mods.txt")])
+        logged = dict(plain, id="82", content="it crashes at the title", attachments=[attached("82", "game.log")])
         for user, bot_send in ready_bots.items():
-            for seq, message in enumerate((mention, plain), start=2):
-                bot_send({"op": 0, "t": "MESSAGE_CREATE", "s": seq, "d": message})
-            say(f"gateway: MESSAGE_CREATE 80 and 81 to user {user}")
-        wanted = {("Tracer", "80"), ("ReiWimsy", "81")}
+            for seq, message in enumerate((mention, plain, mods, logged), start=2):
+                bot_send({"op": 0, "t": "MESSAGE_CREATE", "s": seq, "d": given(user, message)})
+            say(f"gateway: MESSAGE_CREATE 80, 81, 83 and 82 to user {user}")
+        wanted = {("Tracer", "80"), ("ReiWimsy", "81"), ("Tracer", "82")}
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             try:
@@ -451,7 +476,7 @@ async def serve(reader, writer):
                 )
             elif host == "cdn.discordapp.com":
                 say(f"cdn: {method} {target}")
-                answer(writer, LOG if target == LOG_PATH else "", kind="text/plain")
+                answer(writer, CDN.get(target, ""), kind="text/plain")
             elif target.startswith("/api/v10/users/@me"):
                 answer(writer, TRACER_ME if headers.get("authorization") == "Bot " + TRACER_TOKEN else ME)
             elif target.startswith("/api/v10/applications/@me"):

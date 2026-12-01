@@ -17,8 +17,10 @@
 # someone's message, deleting the old cards, the one its state keeps among them, and a webhook's. Tracer answers only in its channel 6
 # there, and a mention in channel 7 goes unanswered; tracer-all is the same with TRACER_CHANNELS=all, which answers
 # that one too. both: reiwimsy with TRACER_TOKEN, two bots in one process (fake_discord.py's both): each answers with
-# its own token, Tracer "@Tracer delete #12" and ReiWimsy "see #12", and ReiWimsy leaves the first to Tracer; the
-# gateways then close under both, and the program ends with 1.
+# its own token, Tracer "@Tracer delete #12" and ReiWimsy "see #12", and ReiWimsy leaves the first to Tracer; with
+# TRACER_AUTO=6, ReiWimsy's gateway hands Tracer a log sent with no mention, which becomes report #1, and a file that
+# is no log, which Tracer downloads and answers nothing; the gateways then close under both, and the program ends with
+# 1.
 #
 #   sh rei/tests/test_gateway.sh PROGRAM BINARY
 #
@@ -85,7 +87,7 @@ elif [ "$program" = nightly ]; then
 elif [ "$program" = both ]; then
 	set -- REIWIMSY_TOKEN=$token REIWIMSY_REPO=owner/repo REIWIMSY_STATE="$tmp/state.json" \
 		TRACER_TOKEN=$tracer_token TRACER_URL=http://127.0.0.1:8 TRACER_DB="$tmp/tracer.db" TRACER_SITE="$tmp/site" \
-		TRACER_ASSETS="$top/tracer/site" TRACER_CHANNELS=6
+		TRACER_ASSETS="$top/tracer/site" TRACER_CHANNELS=6 TRACER_AUTO=6
 else
 	set -- TRACER_TOKEN=$token TRACER_URL=http://127.0.0.1:8 TRACER_DB="$tmp/tracer.db" TRACER_SITE="$tmp/site" \
 		TRACER_ASSETS="$top/tracer/site" TRACER_CHANNELS=$([ "$program" = tracer-all ] && echo all || echo 6)
@@ -179,6 +181,7 @@ elif [ "$drop_after" = nightly ]; then
 		failed="it did not delete the forgotten card and the webhook's, of the 5 messages then"
 	fi
 elif [ "$drop_after" = both ]; then
+	told="a mention would have been told"
 	if ! grep -q '^reiwimsy: Tracer: beside ReiWimsy, with its own token; .* (user 200)' "$tmp/bot.log"; then
 		failed="it never said Tracer runs beside ReiWimsy as user 200"
 	elif ! grep -q '^gateway: READY as user 100$' "$tmp/fake.log" ||
@@ -192,6 +195,21 @@ elif [ "$drop_after" = both ]; then
 		failed="ReiWimsy answered the message that mentions Tracer"
 	elif grep -q '^discord: answered as Tracer to 81' "$tmp/fake.log"; then
 		failed="Tracer answered the message that does not mention it"
+	elif ! grep -q '^tracer: auto: 6, their threads too: ' "$tmp/bot.log"; then
+		failed="Tracer's start did not say TRACER_AUTO's channel"
+	elif ! grep -q '^discord: answered as Tracer to 82: .*Report #1: Fake Game.*Made from your log with no mention' \
+		"$tmp/fake.log"; then
+		failed="Tracer did not answer the log sent with no mention with report #1, its footer saying so"
+	elif grep -q '^discord: answered as ReiWimsy to 8[23]' "$tmp/fake.log" ||
+		grep -q '^discord: answered as Tracer to 83' "$tmp/fake.log"; then
+		failed="a message with no mention and no number got an answer it should not"
+	elif ! grep -q "^tracer: message 83 in channel 6, with no mention: no report and no reply; $told: No ScarletNX log \
+here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith\$" "$tmp/bot.log"; then
+		failed="Tracer's log did not say why the file that is no log made no report"
+	elif [ "$(grep -c 'cdn: GET /attachments/6/82/game.log' "$tmp/fake.log")" != 1 ]; then
+		failed="the log sent with no mention was not downloaded once"
+	elif ! grep -qs 'loading ~/save.bin' "$tmp/site/r/1/1.log"; then
+		failed="report #1's log is not in the site, its home folder as ~"
 	fi
 elif [ "$drop_after" = replies ]; then
 	# the first reply: a report of message 50, its log downloaded and kept with its home folder as ~; the second: told

@@ -51,6 +51,7 @@ static const char* const KNOWN[] = {"REIWIMSY_TOKEN",        "REIWIMSY_REPO",   
 
 static void (*end)(void); /* the program's end, which rb_settings is given */
 static u64 leave_to;      /* the user of another bot the program runs (Tracer), whose messages are its own */
+static void (*hand_files)(const char* json, size_t len); /* that bot's intake of the messages with files */
 static void stop(const char* fmt, const char* value) {
     fputs("reiwimsy: ", stderr);
     fprintf(stderr, fmt, value);
@@ -227,10 +228,11 @@ static void ready(const char* json, size_t size) {
     }
 }
 /* MESSAGE_CREATE: a person's message in a channel the replies answer in waits for its answer; a bot's or a webhook's
-   (a card) never gets one */
+   (a card) never gets one. One with files goes to the other bot too (ev_hands_files), wherever the replies answer */
 static void take(const char* json, size_t size) {
     EvMessage m;
     int i, here = !env.nchannels;
+    if (hand_files && ev_hands_files(json, size, leave_to)) hand_files(json, size);
     if (!ev_message(json, size, &m)) return;
     if (leave_to && ev_mentions(json, size, leave_to)) { /* the other bot's: its commands may hold a #N */
         ev_message_free(&m);
@@ -284,6 +286,7 @@ static void clients_made(void) {
 }
 
 void rb_leave_to(u64 user) { leave_to = user; }
+void rb_hand_files(void (*hand)(const char* json, size_t len)) { hand_files = hand; }
 
 struct discord* rb_start(void) {
     struct discord* client;
