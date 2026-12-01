@@ -119,6 +119,17 @@ int tr_rescan(Tracer* t, const char* version);
    again with it, and the reply: an embed (owned) naming the issue or why GitHub refused it. NULL for any other
    reaction, and for a report that has its issue or is being filed */
 cJSON* tr_approved(Tracer* t, const TrReaction* r);
+/* whether m, a message that does not mention the bot, is one tr_auto may make a report of: a person's, in a server,
+   with a file read as a log (tr_kind's: .log, .txt, .jsonl, .gz, .zip, or Discord's text/plain) */
+int tr_auto_wanted(const TrMessage* m);
+/* the reply to m, a message with no mention that ReiWimsy's gateway handed over (TRACER_AUTO's channels): a report of
+   its files as a mention's would make, the hourly limit counting its author, and its usual embed (owned), its footer
+   saying it was made with no mention and that deleting the message deletes it. NULL, with nothing said on Discord to
+   someone who asked nothing, for any other end: a message tr_auto_wanted does not take and one handled already, as
+   they are; and, each said in the log, one that replies to a report's message (whose files go to that report only with
+   a mention), and whatever a mention's answer would have been but a new report (no log in its files, the hourly
+   limit, the disk's floor, files not read, a log naming no game, a run of Amberlith sent again) */
+cJSON* tr_auto(Tracer* t, const TrMessage* m, long* report);
 /* reply, the bot's answer, leads to report too, so a reply to it adds to the report */
 void tr_replied(Tracer* t, long report, u64 reply);
 /* message deleted on Discord: a report's own message deletes the report, an update's takes back what it added. 1, or 0

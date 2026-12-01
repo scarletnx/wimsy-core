@@ -1467,6 +1467,65 @@ cJSON* tr_answer(Tracer* t, const TrMessage* m, long* report) {
     return e;
 }
 
+int tr_auto_wanted(const TrMessage* m) {
+    int i;
+    if (m->bot || !m->guild || m->mentioned) return 0;
+    for (i = 0; i < m->nfiles; ++i)
+        if (tr_kind(m->files[i].name, m->files[i].type) == TR_LOG) return 1;
+    return 0;
+}
+
+/* e, what a mention would have been answered, said in the log instead of on Discord, as m's author asked nothing;
+   NULL */
+static cJSON* quiet(const TrMessage* m, cJSON* e) {
+    const char *told = jstr(e, "description") ? jstr(e, "description") : "nothing", *p;
+    Buf line = {0};
+    /* on one line: each of its lines after the one before, "; " between them, but after a colon */
+    for (p = told; *p; ++p)
+        if (*p != '\n')
+            buf_addn(&line, p, 1);
+        else if (p[1])
+            buf_add(&line, p > told && p[-1] == ':' ? " " : "; ");
+    rei_log("message %llu in channel %llu, with no mention: no report and no reply; a mention would have been told: "
+            "%s",
+            (unsigned long long)m->id, (unsigned long long)m->channel, line.text ? line.text : "");
+    buf_free(&line);
+    cJSON_Delete(e);
+    return NULL;
+}
+
+cJSON* tr_auto(Tracer* t, const TrMessage* m, long* report) {
+    char* note;
+    cJSON* e;
+    long to;
+    *report = 0;
+    if (!tr_auto_wanted(m)) return NULL;
+    to = m->reply_to ? st_report_of(t->store, m->reply_to) : 0;
+    if (to || m->reply_report) {
+        rei_log("message %llu in channel %llu, with no mention: no report, as it replies to a message of report #%ld, "
+                "whose files go to it only with a mention",
+                (unsigned long long)m->id, (unsigned long long)m->channel, to ? to : m->reply_report);
+        return NULL;
+    }
+    note = tr_words(m->content);
+    e = reported(t, m, m, note, report);
+    free(note);
+    if (!e) return NULL; /* the gateway's event again, after a resume */
+    if (!*report) return quiet(m, e);
+    {
+        char* how = rei_format("Made from your log with no mention. Deleting your message deletes it, as @Tracer "
+                               "delete %ld does",
+                               *report);
+        cJSON* footer = cJSON_GetObjectItemCaseSensitive(e, "footer");
+        if (!footer) footer = cJSON_AddObjectToObject(e, "footer");
+        if (!cJSON_ReplaceItemInObjectCaseSensitive(footer, "text", cJSON_CreateString(how))) jset(footer, "text", how);
+        free(how);
+    }
+    rei_log("report #%ld made from message %llu in channel %llu, with no mention", *report, (unsigned long long)m->id,
+            (unsigned long long)m->channel);
+    return e;
+}
+
 /* report r filed again under the game its first log's summary s names, when that is another game than r's (a log
    summary that read the log better): its old game's page drawn again, gone when that game has no report left */
 static void refile(Tracer* t, const StReport* r, const cJSON* s) {

@@ -6,9 +6,10 @@ the runs of edenprobe (tracer/src/rules.c, tests run as test_tracer --rules: a t
 lets one more in, a condition left out), and which files a report keeps and what of them (tracer/src/files.c,
 report.c and issues.c, tests run as test_tracer --files: a zip's screenshots, a picture never read as a log, the
 paths outside a home cut, the limits said with their values; the worker's locale for a zip's names, by the whole
-suite), and what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
-worker's answer). A mutant the tests pass is a rule nothing holds. Each runs in a copy of the tree in a temporary folder; the
-checkout is never written.
+suite), what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
+worker's answer), and a log sent with no mention in TRACER_AUTO's channels (report.c and channels.c, test_tracer
+--auto: what is taken, what is left out, what is said and where). A mutant the tests pass is a rule nothing holds.
+Each runs in a copy of the tree in a temporary folder; the checkout is never written.
 
     python3 scripts/test-mutants.py [--root DIR] [--cc CC]
 
@@ -362,12 +363,84 @@ WORKER = (
     ),
 )
 
+# a log sent with no mention in TRACER_AUTO's channels (tests run as test_tracer --auto)
+AUTO = (
+    (
+        'a message that mentions Tracer makes a report twice, by its gateway and by ReiWimsy\'s',
+        'report.c',
+        '    if (m->bot || !m->guild || m->mentioned) return 0;',
+        '    if (m->bot || !m->guild) return 0;',
+    ),
+    (
+        'a direct message makes a report with no mention',
+        'report.c',
+        '    if (m->bot || !m->guild || m->mentioned) return 0;',
+        '    if (m->bot || m->mentioned) return 0;',
+    ),
+    (
+        'a bot\'s message makes a report with no mention',
+        'report.c',
+        '    if (m->bot || !m->guild || m->mentioned) return 0;',
+        '    if (!m->guild || m->mentioned) return 0;',
+    ),
+    (
+        'screenshots alone are taken with no mention',
+        'report.c',
+        '        if (tr_kind(m->files[i].name, m->files[i].type) == TR_LOG) return 1;',
+        '        if (tr_kind(m->files[i].name, m->files[i].type) != TR_OTHER) return 1;',
+    ),
+    (
+        'a reply to a report\'s message makes a report of its own',
+        'report.c',
+        '    if (to || m->reply_report) {',
+        '    if (0) {',
+    ),
+    (
+        'a reply to an answer of Tracer\'s not kept makes a report of its own',
+        'report.c',
+        '    if (to || m->reply_report) {',
+        '    if (to) {',
+    ),
+    (
+        'what a mention would be told goes on Discord to someone who asked nothing',
+        'report.c',
+        '    if (!*report) return quiet(m, e);',
+        '    if (0) return quiet(m, e);',
+    ),
+    (
+        'the reply keeps a mention\'s footer',
+        'report.c',
+        '        if (!cJSON_ReplaceItemInObjectCaseSensitive(footer, "text", cJSON_CreateString(how))) '
+        'jset(footer, "text", how);',
+        '        (void)footer;',
+    ),
+    (
+        'what a mention would be told is said in the log on lines of its own',
+        'report.c',
+        '            buf_add(&line, p > told && p[-1] == \':\' ? " " : "; ");',
+        '            buf_add(&line, "\\n");',
+    ),
+    (
+        'TRACER_AUTO takes a channel Tracer does not answer in',
+        'channels.c',
+        '        if (!listed(channels, n, autos[i])) {',
+        '        if (0) {',
+    ),
+    (
+        'TRACER_AUTO is taken while Tracer answers in no channel',
+        'channels.c',
+        '    if (!n) {\n        *why = rei_format("TRACER_AUTO=%s: Tracer answers in no channel',
+        '    if (0) {\n        *why = rei_format("TRACER_AUTO=%s: Tracer answers in no channel',
+    ),
+)
+
 # each group: its mutants, as (what, file, old, new), and test_tracer's arguments for the tests that must catch them
 GROUPS = (
     (tuple((what, 'rules.c', old, new) for what, old, new in RULES), ['--rules']),
     (FILES, ['--files']),
     (PROBE, ['--probe']),
     (WORKER, []),
+    (AUTO, ['--auto']),
 )
 
 

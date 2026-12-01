@@ -9,6 +9,7 @@ reiwimsy runs the same bot beside ReiWimsy, in one process */
 #define _POSIX_C_SOURCE 200809L
 #include <curl/curl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -36,6 +37,14 @@ int main(int argc, char** argv) {
         end();
     }
     tb_settings(end);
+    if (tb_auto_on()) { /* its gateway is shown no file of a message that does not mention it */
+        fprintf(stderr,
+                "tracer: TRACER_AUTO=%s needs ReiWimsy's gateway, which alone is shown the files of a message that "
+                "does not mention Tracer: run Tracer beside ReiWimsy (reiwimsy with TRACER_TOKEN), or leave "
+                "TRACER_AUTO out\n",
+                getenv("TRACER_AUTO"));
+        end();
+    }
     curl_global_init(CURL_GLOBAL_DEFAULT);
     client = tb_start(argv[0]);
     tb_stopped(client, discord_run(client));
