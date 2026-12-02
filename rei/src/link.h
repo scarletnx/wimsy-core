@@ -34,6 +34,9 @@ typedef struct {
 } LkReply;
 typedef struct {
     Rg* gh;
+    const char* repos[REI_REPOS]; /* OWNER/NAME: [0] gh's, the others its owner's that NAME#N links (lk_repos) */
+    const char* names[REI_REPOS]; /* their NAME parts */
+    int nrepos;
     LkItem* items;
     int nitems, capitems;
     LkRelease* releases;
@@ -43,8 +46,13 @@ typedef struct {
 } Link;
 
 void lk_init(Link* l, Rg* gh);
+/* the owner's other repositories whose NAME#N a reply links (OWNER/NAME each, gh's owner theirs), kept by the caller;
+   at most REI_REPOS - 1 */
+void lk_repos(Link* l, const char* const* repos, int n);
 void lk_free(Link* l);
-/* issue or pull request number as GitHub has it (a pull request's merged_at and draft in it), or NULL; kept by l */
+/* issue or pull request key (refs.h: its repository's index times REI_KEY plus its number) as GitHub has it (a pull
+   request's merged_at and draft in it, and rei_repo, the repository's NAME, when it is not the main one), or NULL;
+   kept by l */
 const cJSON* lk_item(Link* l, int number);
 /* release which ("latest", "tags/<tag>") of repo, or NULL; kept by l */
 const cJSON* lk_release(Link* l, const char* repo, const char* which);
@@ -67,7 +75,8 @@ typedef int (*LkEdit)(void* ctx, u64 channel, u64 message, const cJSON* embed);
 void lk_refresh(Link* l, LkEdit edit, void* ctx);
 
 /* what lasts across a restart: {"items": {"N": [when, item]}, "replies": [[when, "channel", "message", [N...], embed]]}
-   (ids as strings: a JSON number would round them) */
+   (ids as strings: a JSON number would round them); an item of another repository is "NAME#N", its number in a
+   reply's list that string too, and one whose NAME lk_repos was not given is left out when it is read back */
 cJSON* lk_save(const Link* l);
 void lk_load(Link* l, const cJSON* saved);
 #endif

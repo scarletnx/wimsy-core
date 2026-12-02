@@ -13,6 +13,7 @@ edits the replies whose items changed every LK_REFRESH. The cards need GITHUB_TO
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -35,6 +36,8 @@ static struct {
     u64 channels[CHANNELS];
     int nchannels;
     u64 prs, issues, nightlies;
+    char* repos[REI_REPOS - 1]; /* OWNER/NAME of REIWIMSY_REPOS' names, owned */
+    int nrepos;
 } env;
 static RhAuth github_auth, discord_auth;
 static Rg link_gh, cards_gh;
@@ -45,9 +48,9 @@ static cJSON* cards_saved; /* the cards as the last round left them, for rei_sav
 static pthread_mutex_t link_lock = PTHREAD_MUTEX_INITIALIZER, save_lock = PTHREAD_MUTEX_INITIALIZER;
 static EvQueue waiting;
 
-static const char* const KNOWN[] = {"REIWIMSY_TOKEN",        "REIWIMSY_REPO",         "REIWIMSY_NIGHTLY",
-                                    "REIWIMSY_CHANNELS",     "REIWIMSY_STATE",        "REIWIMSY_CARDS_PRS",
-                                    "REIWIMSY_CARDS_ISSUES", "REIWIMSY_CARDS_NIGHTLY"};
+static const char* const KNOWN[] = {"REIWIMSY_TOKEN",        "REIWIMSY_REPO",          "REIWIMSY_REPOS",
+                                    "REIWIMSY_NIGHTLY",      "REIWIMSY_CHANNELS",      "REIWIMSY_STATE",
+                                    "REIWIMSY_CARDS_PRS",    "REIWIMSY_CARDS_ISSUES",  "REIWIMSY_CARDS_NIGHTLY"};
 
 static void (*end)(void); /* the program's end, which rb_settings is given */
 static u64 leave_to;      /* the user of another bot the program runs (Tracer), whose messages are its own */
@@ -94,7 +97,7 @@ static void read_env(void) {
         for (k = 0; k < sizeof KNOWN / sizeof *KNOWN; ++k)
             known |= !strncmp(*e, KNOWN[k], strlen(KNOWN[k])) && (*e)[strlen(KNOWN[k])] == '=';
         if (!known)
-            stop("%s: no such setting (REIWIMSY_TOKEN, _REPO, _NIGHTLY, _CHANNELS, _STATE, _CARDS_PRS, "
+            stop("%s: no such setting (REIWIMSY_TOKEN, _REPO, _REPOS, _NIGHTLY, _CHANNELS, _STATE, _CARDS_PRS, "
                  "_CARDS_ISSUES, _CARDS_NIGHTLY)",
                  *e);
     }
@@ -102,6 +105,28 @@ static void read_env(void) {
     env.repo = setting("REIWIMSY_REPO");
     if (!env.token || !env.repo) stop("REIWIMSY_TOKEN and REIWIMSY_REPO (OWNER/NAME) are needed%s", "");
     if (!repo_name(env.repo)) stop("REIWIMSY_REPO=%s is not OWNER/NAME", env.repo);
+    for (list = setting("REIWIMSY_REPOS"); list && *list;) { /* the owner's other repositories, NAME#N */
+        size_t n = strcspn(list, ","), owner = (size_t)(strchr(env.repo, '/') - env.repo);
+        char name[101], *full;
+        int i;
+        if (!n || n >= sizeof name)
+            stop("REIWIMSY_REPOS=%s has an empty name or one over 100 letters", setting("REIWIMSY_REPOS"));
+        memcpy(name, list, n);
+        name[n] = 0;
+        for (k = 0; k < n; ++k)
+            if (!(isalnum((unsigned char)name[k]) || strchr("._-", name[k])))
+                stop("REIWIMSY_REPOS has %s, which is not a repository's NAME (letters, digits, . _ -; its owner is "
+                     "REIWIMSY_REPO's)",
+                     name);
+        full = rei_format("%.*s/%s", (int)owner, env.repo, name);
+        if (!strcasecmp(full, env.repo))
+            stop("REIWIMSY_REPOS has %s, REIWIMSY_REPO itself: its #N is linked already", name);
+        for (i = 0; i < env.nrepos; ++i)
+            if (!strcasecmp(full, env.repos[i])) stop("REIWIMSY_REPOS has %s twice", name);
+        if (env.nrepos == REI_REPOS - 1) stop("REIWIMSY_REPOS names more than %s repositories", "15");
+        env.repos[env.nrepos++] = full;
+        list += n + (list[n] == ',');
+    }
     env.nightly = setting("REIWIMSY_NIGHTLY");
     if (env.nightly && !repo_name(env.nightly)) stop("REIWIMSY_NIGHTLY=%s is not OWNER/NAME", env.nightly);
     env.state = setting("REIWIMSY_STATE");
@@ -220,6 +245,13 @@ static void ready(const char* json, size_t size) {
         rei_log("up for %s, its READY naming no user; cards: pull requests %s, issues %s, nightlies %s", env.repo,
                 env.prs ? "on" : "off", env.issues ? "on" : "off", env.nightlies ? "on" : "off");
     free(user);
+    if (env.nrepos) {
+        Buf b = {0};
+        int i;
+        for (i = 0; i < env.nrepos; ++i) buf_printf(&b, "%s%s", i ? ", " : "", env.repos[i]);
+        rei_log("links NAME#N too for %s", b.text);
+        buf_free(&b);
+    }
     if (!env.github) rei_log("no GITHUB_TOKEN: its replies stay as sent");
     if (!started) {
         start(rounds, "the cards and the replies' edits");
@@ -268,6 +300,7 @@ static void clients_made(void) {
     rg_init(&link_gh, env.repo, env.nightly, rh_fetch, &github_auth);
     rg_init(&cards_gh, env.repo, env.nightly, rh_fetch, &github_auth);
     lk_init(&replies, &link_gh);
+    lk_repos(&replies, (const char* const*)env.repos, env.nrepos);
     dc_init(&dc, rh_fetch, &discord_auth);
     { /* the icon beside each download, the application's emojis: a card or a reply drawn without them says so */
         cJSON* emojis = dc_emojis(&dc);
