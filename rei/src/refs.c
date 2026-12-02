@@ -67,19 +67,48 @@ static int tracer_word_before(const char* s, size_t at) {
     return 0;
 }
 
-int rei_references(const char* text, int numbers[REI_MOST]) {
+/* a letter of a repository's or an owner's name: ASCII, as GitHub's */
+static int name_letter(unsigned char c) { return c < 0x80 && (isalnum(c) || c == '_' || c == '-' || c == '.'); }
+/* the index of the name s[0..n) among names, any case; -1 when none */
+static int name_index(const char* s, size_t n, const char* const* names, int nnames) {
+    int k;
+    for (k = 0; k < nnames; ++k)
+        if (names[k] && strlen(names[k]) == n && !strncasecmp(s, names[k], n)) return k;
+    return -1;
+}
+
+int rei_references(const char* text, const char* owner, const char* const* names, int nnames,
+                   int numbers[REI_MOST]) {
     char* s = prose(text ? text : "");
     int found = 0;
     size_t i;
     for (i = 0; s[i] && found < REI_MOST; ++i) {
-        size_t k = i + 1;
-        int number = 0, seen, j;
-        unsigned char before = i ? (unsigned char)s[i - 1] : ' ';
-        if (s[i] != '#' || word(before) || before == '/' || before == '#' || before == '&') continue;
+        size_t k = i + 1, start = i;
+        int number = 0, seen, j, repo = 0, key;
+        unsigned char before;
+        if (s[i] != '#') continue;
+        if (i && (unsigned char)s[i - 1] < 0x80 && (isalnum((unsigned char)s[i - 1]) || s[i - 1] == '_')) {
+            /* NAME#N, or OWNER/NAME#N; a # after "." or "-" stays a bare one, as it always was */
+            size_t a = i;
+            while (a && name_letter((unsigned char)s[a - 1])) --a;
+            repo = name_index(s + a, i - a, names, nnames);
+            if (repo < 0) continue;
+            start = a;
+            if (a && s[a - 1] == '/') {
+                size_t o = a - 1;
+                while (o && name_letter((unsigned char)s[o - 1])) --o;
+                if (!owner || a - 1 - o != strlen(owner) || strncasecmp(s + o, owner, a - 1 - o)) continue;
+                start = o;
+            }
+        }
+        before = start ? (unsigned char)s[start - 1] : ' ';
+        if (word(before) || before == '/' || before == '#' || before == '&') continue;
         while (isdigit((unsigned char)s[k]) && k - i <= 7) number = number * 10 + (s[k++] - '0');
-        if (k == i + 1 || k - i > 7 || word((unsigned char)s[k]) || !number || tracer_word_before(s, i)) continue;
-        for (seen = 0, j = 0; j < found; ++j) seen |= numbers[j] == number;
-        if (!seen) numbers[found++] = number;
+        if (k == i + 1 || k - i > 7 || word((unsigned char)s[k]) || !number) continue;
+        if (start == i && tracer_word_before(s, i)) continue;
+        key = repo * REI_KEY + number;
+        for (seen = 0, j = 0; j < found; ++j) seen |= numbers[j] == key;
+        if (!seen) numbers[found++] = key;
     }
     free(s);
     return found;

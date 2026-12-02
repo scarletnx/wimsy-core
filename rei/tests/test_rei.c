@@ -121,22 +121,41 @@ static void fake(void* ctx, const char* method, const char* url, const char* bod
 /* ---- refs ---- */
 static void refs(void) {
     int n[REI_MOST], c, number;
-    c = rei_references("see #160, issue #12, PR #305, pull request #7 and pull #8", n);
+    c = rei_references("see #160, issue #12, PR #305, pull request #7 and pull #8", NULL, NULL, 0, n);
     CHECK(c == 5 && n[0] == 160 && n[1] == 12 && n[2] == 305 && n[3] == 7 && n[4] == 8);
-    c = rei_references("#1 #1 #2 #3 #4 #5 #6", n);
+    c = rei_references("#1 #1 #2 #3 #4 #5 #6", NULL, NULL, 0, n);
     CHECK(c == 5 && n[0] == 1 && n[4] == 5);
-    c = rei_references("run `make #12`, ```\n#13\n``` see https://x/issues/14#15 a#16 &#17 #0 color #fff", n);
+    c = rei_references("run `make #12`, ```\n#13\n``` see https://x/issues/14#15 a#16 &#17 #0 color #fff", NULL, NULL,
+                       0, n);
     CHECK(c == 0);
-    c = rei_references("Issue #9 and pr #10", n);
+    c = rei_references("Issue #9 and pr #10", NULL, NULL, 0, n);
     CHECK(c == 2 && n[0] == 9 && n[1] == 10);
-    CHECK(rei_references("issue 12, PR 305, pull request 7, pull 8 and pr 2 broke", n) == 0);
-    CHECK(rei_references("#1234567 #123456 <https://x/#5> #7.", n) == 2 && n[0] == 123456 && n[1] == 7);
-    CHECK(rei_references("\xc3\xa9#4 #4", n) == 1 && n[0] == 4); /* after a letter of UTF-8: in a word */
+    CHECK(rei_references("issue 12, PR 305, pull request 7, pull 8 and pr 2 broke", NULL, NULL, 0, n) == 0);
+    CHECK(rei_references("#1234567 #123456 <https://x/#5> #7.", NULL, NULL, 0, n) == 2 && n[0] == 123456 && n[1] == 7);
+    CHECK(rei_references("\xc3\xa9#4 #4", NULL, NULL, 0, n) == 1 && n[0] == 4); /* after a letter of UTF-8: in a word */
     /* Tracer's numbers are its reports', never an issue: "report #74", "Tracer #12", "reports #3 and #4" (the second
        stands alone, an issue) */
-    CHECK(rei_references("Tracer report #74 crashes, as tracer #12 and Reports  #3 did", n) == 0);
-    c = rei_references("reports #3 and #4; the report: #5; reported #6", n);
+    CHECK(rei_references("Tracer report #74 crashes, as tracer #12 and Reports  #3 did", NULL, NULL, 0, n) == 0);
+    c = rei_references("reports #3 and #4; the report: #5; reported #6", NULL, NULL, 0, n);
     CHECK(c == 3 && n[0] == 4 && n[1] == 5 && n[2] == 6);
+    { /* NAME#N for the names given: the owner's other repositories, any case, OWNER/ before it the owner's alone */
+        static const char* const names[] = {"r", "xspe", "wimsy-core"};
+        c = rei_references("see xspe#52, XSPE#52 again, o/xspe#3, O/Xspe#4 and #9", "o", names, 3, n);
+        CHECK(c == 4 && n[0] == REI_KEY + 52 && n[1] == REI_KEY + 3 && n[2] == REI_KEY + 4 && n[3] == 9);
+        c = rei_references("r#5 #5 o/r#5 wimsy-core#7", "o", names, 3, n); /* the main one's name is #N */
+        CHECK(c == 2 && n[0] == 5 && n[1] == 2 * REI_KEY + 7);
+        /* a name not given, another owner, inside a word, code or a link, or no name at all: talk */
+        c = rei_references("foo#7 C#9 other/xspe#5 axspe#6 `xspe#8` https://g/o/xspe#10 x/o/xspe#11 &xspe#12", "o",
+                           names, 3, n);
+        CHECK(c == 0);
+        CHECK(rei_references("xspe#52", NULL, NULL, 0, n) == 0); /* no names given: as before */
+        /* a # after "." or "-" stays a bare one, as before */
+        c = rei_references("v1.#3 a-#4", "o", names, 3, n);
+        CHECK(c == 2 && n[0] == 3 && n[1] == 4);
+        /* Tracer's words name its reports, never an issue: only before a bare # */
+        c = rei_references("report xspe#74", "o", names, 3, n);
+        CHECK(c == 1 && n[0] == REI_KEY + 74);
+    }
     CHECK(rei_command("!nightly", &number) == REI_NIGHTLY);
     CHECK(rei_command("  !Release ", &number) == REI_RELEASE);
     CHECK(rei_command("!release #355", &number) == REI_RELEASE_PR && number == 355);
@@ -303,6 +322,54 @@ static void link_tests(void) {
     lk_refresh(&l, fake_edit, NULL);
     CHECK(l.nreplies == 0);
     free(text);
+    link_end();
+
+    /* another repository of the owner's: NAME#N asks it, the reply says NAME#N, and the state keeps NAME */
+    link_start();
+    {
+        static const char* const more[] = {"o/xspe"};
+        const char* xspe = "{\"number\":52,\"title\":\"media\",\"html_url\":\"https://x/xspe/pull/52\","
+                           "\"state\":\"open\",\"labels\":[],\"pull_request\":{\"url\":\"x\"}}";
+        lk_repos(&l, more, 1);
+        gh("repos/o/xspe/issues/52", xspe);
+        gh("repos/o/xspe/pulls/52", "{\"merged_at\":null,\"draft\":false}");
+        gh("repos/o/r/issues/160", ISSUE);
+        e = lk_answer(&l, "xspe#52 and #160", numbers, &n);
+        CHECK(e && n == 2 && numbers[0] == REI_KEY + 52 && numbers[1] == 160);
+        HAS(jstr(e, "description"), "**PR [xspe#52](https://x/xspe/pull/52)**: media");
+        HAS(jstr(e, "description"), "**Issue [#160](https://x/issues/160)**");
+        CHECK(times_asked("GET", "https://api.github.com/repos/o/xspe/issues/52") == 1);
+        lk_keep(&l, 7, 71, numbers, n, e);
+        cJSON_Delete(e);
+        saved = lk_save(&l);
+        {
+            char* written = cJSON_PrintUnformatted(saved);
+            Rg g2;
+            Link l2;
+            cJSON* parsed = cJSON_Parse(written);
+            HAS(written, "\"xspe#52\"");
+            rg_init(&g2, "o/r", NULL, fake, NULL);
+            lk_init(&l2, &g2);
+            lk_repos(&l2, more, 1);
+            lk_load(&l2, parsed);
+            CHECK(l2.nreplies == 1 && l2.replies[0].n == 2 && l2.replies[0].numbers[0] == REI_KEY + 52);
+            {
+                int before = nasked;
+                CHECK(lk_item(&l2, REI_KEY + 52) && nasked == before); /* from the file, not asked */
+            }
+            lk_free(&l2);
+            /* read back without the repository: its item and its number left out, the rest kept */
+            lk_init(&l2, &g2);
+            lk_load(&l2, parsed);
+            CHECK(l2.nitems == 1 && l2.nreplies == 1 && l2.replies[0].n == 1 && l2.replies[0].numbers[0] == 160);
+            CHECK(!lk_item(&l2, REI_KEY + 52)); /* no such repository: nothing asked */
+            lk_free(&l2);
+            rg_free(&g2);
+            cJSON_Delete(parsed);
+            free(written);
+        }
+        cJSON_Delete(saved);
+    }
     link_end();
 
     /* a reply whose message is gone (404) is dropped */

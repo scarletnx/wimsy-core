@@ -12,6 +12,46 @@
 void lk_init(Link* l, Rg* gh) {
     memset(l, 0, sizeof *l);
     l->gh = gh;
+    l->repos[0] = gh->repo;
+    l->names[0] = strchr(gh->repo, '/') ? strchr(gh->repo, '/') + 1 : gh->repo;
+    l->nrepos = 1;
+}
+void lk_repos(Link* l, const char* const* repos, int n) {
+    int i;
+    l->nrepos = 1;
+    for (i = 0; i < n && l->nrepos < REI_REPOS; ++i) {
+        l->repos[l->nrepos] = repos[i];
+        l->names[l->nrepos++] = strchr(repos[i], '/') ? strchr(repos[i], '/') + 1 : repos[i];
+    }
+}
+/* the owner of the main repository, in buf */
+static const char* owner_of(const Link* l, char* buf, size_t size) {
+    const char* slash = strchr(l->repos[0], '/');
+    snprintf(buf, size, "%.*s", slash ? (int)(slash - l->repos[0]) : 0, l->repos[0]);
+    return buf;
+}
+/* a key as the state writes it: "N", or "NAME#N" for another repository */
+static void key_text(const Link* l, int key, char* buf, size_t size) {
+    int repo = key / REI_KEY;
+    if (repo && repo < l->nrepos)
+        snprintf(buf, size, "%s#%d", l->names[repo], key % REI_KEY);
+    else
+        snprintf(buf, size, "%d", key);
+}
+/* the key a state's "N" or "NAME#N" names; -1 for a NAME lk_repos was not given, or no number */
+static int key_of(const Link* l, const char* s) {
+    const char* hash = strchr(s, '#');
+    int repo = 0, number, k;
+    if (hash) {
+        size_t n = (size_t)(hash - s);
+        repo = -1;
+        for (k = 1; k < l->nrepos; ++k)
+            if (strlen(l->names[k]) == n && !strncmp(s, l->names[k], n)) repo = k;
+        if (repo < 0) return -1;
+        s = hash + 1;
+    }
+    number = atoi(s);
+    return number > 0 && number < REI_KEY ? repo * REI_KEY + number : -1;
 }
 void lk_free(Link* l) {
     int i;
@@ -49,16 +89,18 @@ const cJSON* lk_item(Link* l, int number) {
     char* path;
     cJSON* found;
     int i;
+    int repo = number / REI_KEY, n = number % REI_KEY;
+    if (repo >= l->nrepos) return NULL;
     for (i = 0; i < l->nitems; ++i)
         if (l->items[i].number == number) it = &l->items[i];
     if (it && now - it->when < (it->item && settled(it->item) ? LK_SETTLED : LK_CACHE)) return it->item;
-    path = rei_format("repos/%s/issues/%d", l->gh->repo, number);
+    path = rei_format("repos/%s/issues/%d", l->repos[repo], n);
     found = rg_get(l->gh, path, NULL);
     free(path);
     if (found && cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(found, "pull_request"))) {
         /* whether it merged, and whether it is a draft, are the pull request's */
         cJSON* pull;
-        path = rei_format("repos/%s/pulls/%d", l->gh->repo, number);
+        path = rei_format("repos/%s/pulls/%d", l->repos[repo], n);
         pull = rg_get(l->gh, path, NULL);
         free(path);
         cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(found, "pull_request"), "merged_at");
@@ -68,6 +110,10 @@ const cJSON* lk_item(Link* l, int number) {
         cJSON_DeleteItemFromObjectCaseSensitive(found, "draft");
         cJSON_AddBoolToObject(found, "draft", jbool(pull, "draft"));
         cJSON_Delete(pull);
+    }
+    if (found && repo) {
+        cJSON_DeleteItemFromObjectCaseSensitive(found, "rei_repo");
+        cJSON_AddStringToObject(found, "rei_repo", l->names[repo]);
     }
     if (!it) {
         l->items = slot(l->items, &l->nitems, &l->capitems, sizeof *l->items);
@@ -108,9 +154,10 @@ static char* letters(const char* s, size_t n) { return rei_format("%.*s", (int)r
 static void line(Buf* b, const cJSON* item) {
     const char *title = jstr(item, "title"), *p;
     char* chips = rei_chips(item);
-    buf_printf(b, "**%s [#%d](%s)**: ",
+    buf_printf(b, "**%s [%s#%d](%s)**: ",
                cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(item, "pull_request")) ? "PR" : "Issue",
-               (int)jnum(item, "number"), jstr(item, "html_url") ? jstr(item, "html_url") : "");
+               jstr(item, "rei_repo") ? jstr(item, "rei_repo") : "", (int)jnum(item, "number"),
+               jstr(item, "html_url") ? jstr(item, "html_url") : "");
     for (p = title ? title : ""; *p; ++p) {
         if (*p == '[' || *p == ']') buf_add(b, "\\");
         buf_addn(b, p, 1);
@@ -224,7 +271,10 @@ cJSON* lk_answer(Link* l, const char* text, int numbers[REI_MOST], int* n) {
     *n = 0;
     kind = rei_command(text, &number);
     if (kind != REI_NO_COMMAND) return command(l, kind, number);
-    count = rei_references(text, asked);
+    {
+        char owner[64];
+        count = rei_references(text, owner_of(l, owner, sizeof owner), l->names, l->nrepos, asked);
+    }
     for (i = 0; i < count; ++i) {
         const cJSON* item = lk_item(l, asked[i]);
         if (item) {
@@ -299,10 +349,10 @@ cJSON* lk_save(const Link* l) {
           *replies = cJSON_AddArrayToObject(saved, "replies");
     int i, k;
     for (i = 0; i < l->nitems; ++i) {
-        char key[16];
+        char key[128];
         cJSON* kept;
         if (!l->items[i].item) continue;
-        snprintf(key, sizeof key, "%d", l->items[i].number);
+        key_text(l, l->items[i].number, key, sizeof key);
         kept = cJSON_AddArrayToObject(items, key);
         cJSON_AddItemToArray(kept, cJSON_CreateNumber(l->items[i].when));
         cJSON_AddItemToArray(kept, cJSON_Duplicate(l->items[i].item, 1));
@@ -316,7 +366,12 @@ cJSON* lk_save(const Link* l) {
         cJSON_AddItemToArray(entry, cJSON_CreateString(id));
         snprintf(id, sizeof id, "%llu", (unsigned long long)r->message);
         cJSON_AddItemToArray(entry, cJSON_CreateString(id));
-        for (k = 0; k < r->n; ++k) cJSON_AddItemToArray(numbers, cJSON_CreateNumber(r->numbers[k]));
+        for (k = 0; k < r->n; ++k) {
+            char key[128];
+            key_text(l, r->numbers[k], key, sizeof key);
+            cJSON_AddItemToArray(numbers, r->numbers[k] < REI_KEY ? cJSON_CreateNumber(r->numbers[k])
+                                                                 : cJSON_CreateString(key));
+        }
         cJSON_AddItemToArray(entry, numbers);
         cJSON_AddItemToArray(entry, cJSON_Duplicate(r->embed, 1));
         cJSON_AddItemToArray(replies, entry);
@@ -328,10 +383,12 @@ void lk_load(Link* l, const cJSON* saved) {
     cJSON_ArrayForEach(kept, cJSON_GetObjectItemCaseSensitive(saved, "items")) {
         const cJSON *when = cJSON_GetArrayItem(kept, 0), *item = cJSON_GetArrayItem(kept, 1);
         LkItem* it;
+        int key;
         if (!kept->string || !cJSON_IsNumber(when) || !cJSON_IsObject(item)) continue;
+        if ((key = key_of(l, kept->string)) < 0) continue;
         l->items = slot(l->items, &l->nitems, &l->capitems, sizeof *l->items);
         it = &l->items[l->nitems - 1];
-        it->number = atoi(kept->string);
+        it->number = key;
         it->when = when->valuedouble;
         it->item = cJSON_Duplicate(item, 1);
     }
@@ -342,7 +399,12 @@ void lk_load(Link* l, const cJSON* saved) {
         int list[REI_MOST], n = 0;
         if (!cJSON_IsNumber(when) || !cJSON_IsString(channel) || !cJSON_IsString(message) || !cJSON_IsObject(embed))
             continue;
-        cJSON_ArrayForEach(number, numbers) if (cJSON_IsNumber(number) && n < REI_MOST) list[n++] = number->valueint;
+        cJSON_ArrayForEach(number, numbers) {
+            int key = cJSON_IsNumber(number)   ? number->valueint
+                      : cJSON_IsString(number) ? key_of(l, number->valuestring)
+                                               : -1;
+            if (key > 0 && n < REI_MOST) list[n++] = key;
+        }
         lk_keep(l, strtoull(channel->valuestring, NULL, 10), strtoull(message->valuestring, NULL, 10), list, n, embed);
         l->replies[l->nreplies - 1].when = when->valuedouble;
     }

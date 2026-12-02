@@ -25,7 +25,9 @@ GitHub changes. Installing it:
 
 A message that names `#160` (`issue #160`, `PR #160` too; a bare number is talk) gets one reply: each linked, with its
 title, issue or PR, its state and labels, in GitHub's colours; 5 numbers a message at most. A number after `report`,
-`reports` or `Tracer` is a Tracer report's (`Tracer report #74`, `Tracer #12`), not an issue, and gets none. `!nightly`
+`reports` or `Tracer` is a Tracer report's (`Tracer report #74`, `Tracer #12`), not an issue, and gets none. With
+`REIWIMSY_REPOS`, `xspe#52` (`XSPE#52`, `scarletnx/xspe#52` too) is the owner's xspe's #52, said `xspe#52` in the reply;
+a name it was not given is talk (`C#9`). `!nightly`
 links the newest nightly and its downloads, and above them the nightly being built while the newest scheduled Build of
 main has not ended (its run and when it began; when GitHub does not list them, it says so), `!release` the newest
 version (the nightly while there is none), `!release #355` a pull request's builds. With a GitHub token it edits a
@@ -101,6 +103,7 @@ to fill in; an empty value stops the service):
 |---|---|---|
 | `REIWIMSY_TOKEN` | none: needed | the Discord bot's token |
 | `REIWIMSY_REPO` | none: needed | `OWNER/NAME`, the repository whose issues and pull requests it links |
+| `REIWIMSY_REPOS` | none: `#N` alone | `NAME,NAME`: other repositories of `REIWIMSY_REPO`'s owner, 15 at most, whose issues and pull requests it links as `NAME#N` (any case, or `OWNER/NAME#N`); `#N` stays `REIWIMSY_REPO`'s, and any other `NAME#N` is talk |
 | `REIWIMSY_NIGHTLY` | `OWNER/nightly` | where the nightlies and the pull requests' builds are released |
 | `REIWIMSY_CHANNELS` | every channel it sees | `id,id`: the channels its replies answer in, 64 at most |
 | `GITHUB_TOKEN` | none: 60 questions an hour | a fine-grained token with read-only access to public repositories: 5000 an hour; the cards need it, and so does the editing of the replies |
