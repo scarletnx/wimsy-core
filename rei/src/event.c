@@ -45,6 +45,17 @@ int ev_mentions(const char* json, size_t len, u64 user) {
     return yes;
 }
 
+int ev_hands_files(const char* json, size_t len, u64 other) {
+    cJSON* d = other ? cJSON_ParseWithLength(json, len) : NULL;
+    const cJSON *author = cJSON_GetObjectItemCaseSensitive(d, "author"), *each;
+    int yes = cJSON_IsObject(author) && id_of(author, "id") && !jbool(author, "bot") && !jstr(d, "webhook_id") &&
+              id_of(d, "id") && id_of(d, "channel_id") && id_of(d, "guild_id") &&
+              cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(d, "attachments")) > 0;
+    cJSON_ArrayForEach(each, cJSON_GetObjectItemCaseSensitive(d, "mentions")) yes &= id_of(each, "id") != other;
+    cJSON_Delete(d);
+    return yes;
+}
+
 char* ev_ready_user(const char* json, size_t len) {
     cJSON* d = cJSON_ParseWithLength(json, len);
     const cJSON* name = jpath(d, "user.username");

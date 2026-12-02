@@ -1590,6 +1590,39 @@ static void event_tests(void) {
         CHECK(!ev_mentions(mention, strlen(mention), 0));
         CHECK(!ev_mentions("{\"id\":\"7\",\"content\":\"<@200>\"}", 29, 200)); /* no list: none */
     }
+    /* what goes to Tracer (user 200) for its files: a person's message in a server, with an attachment, that does not
+       mention it */
+    {
+#define HANDED(fields) "{\"id\":\"7\",\"channel_id\":\"8\",\"author\":{\"id\":\"1\"}" fields "}"
+#define LOG_FILE       ",\"attachments\":[{\"id\":\"9\",\"filename\":\"scarletnx.log\",\"size\":10}]"
+        static const char* const taken[] = {
+            HANDED(",\"guild_id\":\"5\"" LOG_FILE),
+            HANDED(",\"guild_id\":\"5\",\"content\":\"<@300> look\",\"mentions\":[{\"id\":\"300\"}]" LOG_FILE),
+            HANDED(",\"guild_id\":\"5\",\"message_reference\":{\"message_id\":\"6\"}" LOG_FILE), /* a reply */
+            /* any file: which are logs is Tracer's to say */
+            HANDED(",\"guild_id\":\"5\",\"attachments\":[{\"id\":\"9\",\"filename\":\"shot.png\"}]"),
+        };
+        static const char* const left[] = {
+            HANDED(",\"guild_id\":\"5\",\"mentions\":[{\"id\":\"300\"},{\"id\":\"200\"}]" LOG_FILE), /* Tracer's own */
+            HANDED(",\"guild_id\":\"5\""),                                                           /* no file */
+            HANDED(",\"guild_id\":\"5\",\"attachments\":[]"),
+            HANDED(LOG_FILE),                                            /* a direct message */
+            HANDED(",\"guild_id\":\"5\",\"webhook_id\":\"6\"" LOG_FILE), /* a webhook's */
+            "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\",\"bot\":true}" LOG_FILE "}",
+            "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\"" LOG_FILE "}",      /* no author */
+            "{\"id\":\"7\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\"}" LOG_FILE "}", /* no channel */
+            "{\"id\":\"7x\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\"}" LOG_FILE "}",
+            "not json",
+        };
+        size_t i;
+        for (i = 0; i < sizeof taken / sizeof *taken; ++i) {
+            CHECK(ev_hands_files(taken[i], strlen(taken[i]), 200));
+            CHECK(!ev_hands_files(taken[i], strlen(taken[i]), 0)); /* no other bot */
+        }
+        for (i = 0; i < sizeof left / sizeof *left; ++i) CHECK(!ev_hands_files(left[i], strlen(left[i]), 200));
+#undef HANDED
+#undef LOG_FILE
+    }
     /* a reply: its own author counts, not the one it answers */
     CHECK(message(
         "{\"id\":\"2\",\"channel_id\":\"3\",\"content\":\"#5\",\"author\":{\"id\":\"1\"},\"referenced_message\":"

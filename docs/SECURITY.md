@@ -35,9 +35,11 @@ environment (`GIT_CONFIG_*`), and `push.sh` gives curl the push token from its h
 | ReiWimsy's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History, Manage Messages (its first round deletes the webhooks' cards) |
 | Tracer's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History |
 
-ReiWimsy's gateway asks for the Message Content intent (it reads a message's text for the numbers it names); Tracer's
-asks for no privileged intent, and the reactions only when it files issues
-([Tracer](./TRACER.md#what-it-keeps-of-people)). Tracer's application is no Public Bot.
+ReiWimsy's gateway asks for the Message Content intent (it reads a message's text for the numbers it names, and with
+`TRACER_AUTO` hands Tracer the messages with files that do not mention it); Tracer's asks for no privileged intent,
+and the reactions only when it files issues ([Tracer](./TRACER.md#what-it-keeps-of-people)). Tracer's application is no
+Public Bot. A file handed over is read as a mention's is, by a worker ([Tracer's workers](#tracers-workers)), never by
+the bots' process.
 
 ## What each jail reaches
 
@@ -87,6 +89,8 @@ searches in time linear in what it reads; nginx limits its requests by client an
   and the hourly limit; the site and its JSON name no one. A log's home folders become `~`, and so do the folders of a
   path outside them (a disk's, a drive's, Android's storage), its addresses `[ip]` and `[email]`, and the crash
   report's dumps are left out; a picture loses its metadata and a video its place, time and camera
-  ([Tracer](./TRACER.md#what-a-report-keeps)).
+  ([Tracer](./TRACER.md#what-a-report-keeps)). A report comes from a message that mentions Tracer, a reply that asks
+  for one, or, in the channels of `TRACER_AUTO`, a message with a ScarletNX log and no mention, whose reply says that
+  deleting the message deletes the report ([Tracer](./TRACER.md#a-log-in-a-help-channel)).
 - AccordWimsy copies what GitHub shows publicly, each issue and comment opening with its GitHub author, day and link.
 - The status page keeps nothing of anyone.

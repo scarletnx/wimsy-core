@@ -187,6 +187,10 @@ runs alone in its jail to it:
 6. `service -j discordbots reiwimsy restart`; its log says `Tracer: beside ReiWimsy`, both bots' `up as` lines and
    Tracer's `disk:` and `follow:` lines; a report in a test channel, then the real one.
 
+For a log in the help channels to become a report with no mention, `TRACER_AUTO` in `reiwimsy.env` with their ids,
+each one Tracer answers in ([Tracer](./TRACER.md#a-log-in-a-help-channel)), then a restart; the log's `tracer: auto:`
+line names them. ReiWimsy's application needs nothing more: its Message Content Intent is what shows it those files.
+
 ## AccordWimsy
 
 It runs in the forge's `gitsync` jail, made with its package in [Forge](./FORGE.md#accordwimsys-jail); the steps below

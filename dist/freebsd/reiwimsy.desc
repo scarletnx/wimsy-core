@@ -4,4 +4,5 @@ for each open pull request, each open issue and each nightly build, edited as Gi
 changes. It runs as the service reiwimsy, its settings in /usr/local/etc/reiwimsy.env.
 With TRACER_TOKEN in its env file it runs Tracer beside it, in one process and as a bot
 of its own: the ScarletNX game reports people send on Discord, kept and drawn as a static
-site (Tracer's package holds tracer-mcp, and Tracer alone).
+site (Tracer's package holds tracer-mcp, and Tracer alone). With TRACER_AUTO, a log sent in
+a help channel with no mention becomes a report too, its files handed over by ReiWimsy.

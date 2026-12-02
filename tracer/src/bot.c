@@ -45,8 +45,8 @@ static struct {
     const char *token, *url, *db, *site, *assets, *titles;
     double min_free; /* bytes */
     TrNotify notify;
-    u64 channels[LISTED], admins[LISTED];
-    int nchannels, nadmins;
+    u64 channels[LISTED], admins[LISTED], autos[LISTED];
+    int nchannels, nadmins, nautos; /* nautos: TRACER_AUTO's channels, TR_CHANNELS_ALL for all, 0 for none */
 } env;
 static RhAuth discord_auth, github_auth;
 static Dc dc;
@@ -100,7 +100,8 @@ static void read_env(void) {
             known |= !strncmp(*e, KNOWN[k], strlen(KNOWN[k])) && (*e)[strlen(KNOWN[k])] == '=';
         if (!known)
             stop("%s: no such setting (TRACER_TOKEN, _URL, _CHANNELS, _ADMINS, _DB, _SITE, _ASSETS, _TITLES, "
-                 "_ISSUES_REPO, _ISSUES_TOKEN, _ISSUES_EMOJI, _ISSUES_LABELS, _UPSTREAM_REPO, _MIN_FREE, _NOTIFY)",
+                 "_ISSUES_REPO, _ISSUES_TOKEN, _ISSUES_EMOJI, _ISSUES_LABELS, _UPSTREAM_REPO, _MIN_FREE, _NOTIFY, "
+                 "_AUTO)",
                  *e);
     }
     env.token = setting("TRACER_TOKEN", NULL);
@@ -114,7 +115,11 @@ static void read_env(void) {
     env.titles = setting("TRACER_TITLES", NULL);
     { /* "all", or the channels' ids */
         char* why;
-        if ((env.nchannels = tr_channels_of(getenv("TRACER_CHANNELS"), env.channels, LISTED, &why)) == -2)
+        if ((env.nchannels =
+                 tr_channels_of("TRACER_CHANNELS", getenv("TRACER_CHANNELS"), env.channels, LISTED, &why)) == -2)
+            stop("%s", why);
+        if ((env.nautos = tr_auto_of(getenv("TRACER_AUTO"), env.channels, env.nchannels, env.autos, LISTED, &why)) ==
+            -2)
             stop("%s", why);
     }
     env.nadmins = ids("TRACER_ADMINS", env.admins);
@@ -148,7 +153,7 @@ static void read_env(void) {
 
 /* ---- the events waiting for the thread ---- */
 
-enum { EV_CREATE, EV_DELETE, EV_REACTION, EV_FOLLOW };
+enum { EV_CREATE, EV_DELETE, EV_REACTION, EV_FOLLOW, EV_AUTO };
 static struct {
     int kind[WAITING];
     char* json[WAITING]; /* owned: a MESSAGE_CREATE's or MESSAGE_REACTION_ADD's data, or NULL with id for a deletion */
@@ -193,9 +198,16 @@ static u64 parent_of(void* ctx, u64 channel) {
     free(a.error);
     return parent;
 }
-static TrParents parents;
+static TrParents parents, auto_parents;
 static int answers_in(u64 channel) {
     return tr_answers_in(env.channels, env.nchannels, &parents, channel, parent_of, NULL);
+}
+/* whether a message with a log becomes a report with no mention in channel: TRACER_AUTO's, a subset of those it
+   answers in */
+static int auto_in(u64 channel) {
+    return env.nautos == TR_CHANNELS_ALL
+               ? answers_in(channel)
+               : tr_answers_in(env.autos, env.nautos, &auto_parents, channel, parent_of, NULL);
 }
 #define ADMINISTRATOR 0x8ULL /* the permission's bit */
 /* guild's owner, or a member whose roles (and @everyone, the role whose id is the guild's) give Administrator: the
@@ -307,6 +319,17 @@ static void* handle(void* unused) {
                 }
                 tr_message_free(&m);
             }
+        } else if (kind == EV_AUTO) { /* no typing: nothing is said unless a report is made */
+            TrMessage m;
+            if (tr_message(json, strlen(json), self, &m)) {
+                if (auto_in(m.channel)) {
+                    long report;
+                    cJSON* e = tr_auto(&tracer, &m, &report);
+                    if (e) tr_replied(&tracer, report, dc_post(&dc, m.channel, e, m.id));
+                    cJSON_Delete(e);
+                }
+                tr_message_free(&m);
+            }
         } else if (kind == EV_REACTION) {
             TrReaction r;
             if (tr_reaction(json, strlen(json), self, &r)) {
@@ -406,6 +429,16 @@ static int worker(void* ctx, Tracer* t, const TrMessage* m, Taken* k, char** why
 
 int tb_untraceable(char** why) { return wk_untraceable(why); }
 
+int tb_auto_on(void) { return env.nautos != 0; }
+/* on the caller's gateway thread: parsed once here to queue only a message that may become a report, and again on the
+   thread that handles it, with this bot's user known */
+void tb_auto(const char* json, size_t len) {
+    TrMessage m;
+    if (!env.nautos || !tr_message(json, len, 0, &m)) return;
+    if (tr_auto_wanted(&m)) push(EV_AUTO, json, len, 0);
+    tr_message_free(&m);
+}
+
 int tb_worker(void) {
     int failed;
     wk_limit();
@@ -485,6 +518,11 @@ struct discord* tb_start(const char* self_path) {
                 : why     ? why
                           : "Discord did not say whether it shows me that message's files");
         free(why);
+    }
+    {
+        char* said = tr_auto_said(env.autos, env.nautos);
+        rei_log("auto: %s", said);
+        free(said);
     }
     {
         char* said = tr_issues_said(&issues);

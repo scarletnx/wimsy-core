@@ -9,6 +9,7 @@
   * [What a report keeps](#what-a-report-keeps)
   * [Adding to a report](#adding-to-a-report)
   * [A log sent without the mention](#a-log-sent-without-the-mention)
+  * [A log in a help channel](#a-log-in-a-help-channel)
   * [A run of Amberlith](#a-run-of-amberlith)
   * [Deleting, and the hourly limit](#deleting-and-the-hourly-limit)
   * [Summarized and named again](#summarized-and-named-again)
@@ -33,8 +34,10 @@ which gives the same reports to agents, has a page of its own: [tracer-mcp](./TR
 ## Reports
 
 A message that mentions Tracer with a ScarletNX log attached, in a channel `TRACER_CHANNELS` lists (or a thread or a
-forum post of one), or in any channel and thread it can read with `TRACER_CHANNELS=all`, becomes a report. Its reply links the report's page, with how the run ended, its signature and
-build, how old that build is ([below](#how-old-a-build-is)), and what was not kept.
+forum post of one), or in any channel and thread it can read with `TRACER_CHANNELS=all`, becomes a report; so does a
+log sent with no mention in a channel of `TRACER_AUTO` ([A log in a help channel](#a-log-in-a-help-channel)). Its
+reply links the report's page, with how the run ended, its signature and build, how old that build is
+([below](#how-old-a-build-is)), and what was not kept.
 
 ### The worker
 
@@ -130,6 +133,31 @@ log line says which. A reply that brings files makes a report of those, as any m
 is part of a report already gets that report's link; a message of another channel or server, a bot's or a webhook's,
 one that is gone and one with no log are refused, each with why.
 
+### A log in a help channel
+
+Beside ReiWimsy, with `TRACER_AUTO` ([Settings](#settings)), a person's message with a log in one of its channels (or a
+thread of one) becomes a report with no mention, as if it had mentioned Tracer: its logs, screenshots and videos, its
+author the one who sent it, its words the note, the same limits, and the hourly limit counting it as a mention's. A log
+is a file read as one: `.log`, `.txt` (`message.txt` too, the file Discord makes of a paste too long for one message),
+`.jsonl`, `.gz` or `.zip`, or one Discord calls plain text. Tracer's own gateway is shown no file of a message that does
+not mention it; ReiWimsy's, which has the Message Content intent, hands it each person's message with files in a
+server that does not mention Tracer, and Tracer keeps those with a log, in `TRACER_AUTO`'s channels. The worker reads
+them as any report's ([The worker](#the-worker)), and only it tells a ScarletNX log from another file.
+
+The reply is a report's, its footer saying how it came and how it goes: `Made from your log with no mention. Deleting
+your message deletes it, as @Tracer delete 12 does`. Nothing else is said on Discord to someone who asked nothing:
+when a mention would have been answered with anything but a new report (no ScarletNX log in its files, the hourly
+limit, the disk's floor, files that could not be read, a log that names no game, a run of Amberlith sent again), the
+log says what that answer would have been, with its values:
+
+    tracer: message 1234 in channel 5678, with no mention: no report and no reply; a mention would have been told: No ScarletNX log here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith
+
+A message that mentions Tracer is its own gateway's. Left out, with nothing said: text in a message's body (Tracer
+reads files; a paste too long for one message comes as `message.txt`, above), a message whose files hold no log by
+their names (screenshots alone), a bot's or a webhook's, and a direct message. A reply to one of a
+report's messages adds to it only with a mention ([Adding to a report](#adding-to-a-report)), so one with no mention is
+left out, the log saying which report. The start's log line says the channels, or that `TRACER_AUTO` is not set.
+
 ### A run of Amberlith
 
 [Amberlith](https://github.com/scarletnx/amberlith) (named edenprobe before its 1.0.0) checks an emulator against the
@@ -201,6 +229,7 @@ Each is a message that mentions Tracer, in a channel it answers in:
 | Message | What it does | Who |
 |---|---|---|
 | a log attached, and words | a report, the words its note | anyone, ten reports and updates an hour |
+| the same with no mention, in a channel of `TRACER_AUTO` | a report, its footer saying so; else nothing on Discord ([A log in a help channel](#a-log-in-a-help-channel)) | anyone, within the same ten an hour |
 | `@Tracer help` | how to send a report | anyone |
 | `@Tracer add 12`, and words; or a reply to one of report 12's messages | adds the message's files and words to report 12 | the one who sent it, the server's owner and administrators, `TRACER_ADMINS` |
 | a reply with no file, to a message with a log | a report of that message | anyone |
@@ -316,8 +345,12 @@ nothing. Nothing here is applied: a person reads it and decides.
 
 The site does not say who sent a report. The database keeps the sender's user id (for the deletion, the updates and
 the hourly limit) and the ids of the messages that lead to a report, nothing else of them; it keeps nothing of
-messages that do not mention it, but the one a reply asks it to make a report of. Its gateway asks for no privileged
-intent: Discord sends it the text and the attachments of a message that mentions the bot, and of no other. The one
+messages that do not mention it, but the one a reply asks it to make a report of, and, in the channels of
+`TRACER_AUTO`, a message with a ScarletNX log, which becomes a report ([A log in a help
+channel](#a-log-in-a-help-channel)); of a message there whose files were read and made no report, it keeps only its
+author's id and the time, an hour, for the hourly limit, and its log says why. Its gateway asks for no privileged
+intent: Discord sends it the text and the attachments of a message that mentions the bot, and of no other; those of
+`TRACER_AUTO`'s channels come from ReiWimsy's gateway, which has the Message Content intent. The one
 message a reply asks for is read through Discord's REST API, which shows its files when the application has the
 Message Content intent: a switch in the Developer Portal (Bot, Privileged Gateway Intents) for a bot in fewer than 100
 servers, which changes nothing else Tracer receives. How the logs and pictures lose what names a person: [What a
@@ -357,6 +390,7 @@ fill in; an empty value stops the service):
 | `TRACER_TOKEN` | none: needed | the Discord bot's token |
 | `TRACER_URL` | none: needed | the site's address, which the replies link: `https://`, or `http://localhost:8080` to try it on one machine |
 | `TRACER_CHANNELS` | none: no report is taken | `id,id`: the channels it answers in, with their threads and a forum's posts; or `all`: every channel and thread it can read; the start's log line says them, or `all`; any other word stops it, naming the value |
+| `TRACER_AUTO` | none: a log becomes a report only with a mention | `id,id`: the channels, with their threads, where a person's message with a log becomes a report with no mention ([A log in a help channel](#a-log-in-a-help-channel)), each one of `TRACER_CHANNELS`'s (any channel with `TRACER_CHANNELS=all`); or `all`: every channel it answers in; the start's log line says them; a channel it does not answer in, any other word, and `tracer` run alone (only ReiWimsy's gateway is shown those files) stop it, naming the value |
 | `TRACER_ADMINS` | none | `id,id`: people who delete, add to and approve any report beside the server's owner and administrators |
 | `TRACER_DB` | `/var/db/tracer/tracer.db` | the database; the service sets it from `tracer_db` |
 | `TRACER_SITE` | `/var/db/tracer-site` | the site's folder; the service sets it from `tracer_site` |

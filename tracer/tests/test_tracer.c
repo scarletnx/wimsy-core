@@ -2223,6 +2223,248 @@ static void test_replies(void) {
     tracer.content_intent = NULL;
 }
 
+/* ---- a message with no mention that ReiWimsy's gateway handed over (TRACER_AUTO) ---- */
+/* what rei_log writes while the test runs, caught in a file of the site's folder */
+static int stderr_kept = -1;
+static void log_catch(void) {
+    char* path = at("caught.log");
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    fflush(stderr);
+    stderr_kept = dup(2);
+    CHECK(fd >= 0 && stderr_kept >= 0 && dup2(fd, 2) == 2);
+    close(fd);
+    free(path);
+}
+static char* log_caught(void) {
+    char *path = at("caught.log"), *text;
+    fflush(stderr);
+    dup2(stderr_kept, 2);
+    close(stderr_kept);
+    text = read_file(path, NULL);
+    unlink(path);
+    free(path);
+    return text ? text : rei_strdup("");
+}
+static TrMessage unmentioned(u64 id, u64 author, const char* content) {
+    TrMessage m = message(id, author, content);
+    m.mentioned = 0;
+    return m;
+}
+/* tr_auto's answer to m as bot.c gives it, its reply linked to its report; the log's lines in *said (owned) */
+static cJSON* auto_answer(const TrMessage* m, long* report, char** said) {
+    cJSON* e;
+    log_catch();
+    e = tr_auto(&tracer, m, report);
+    *said = log_caught();
+    if (e) tr_replied(&tracer, *report, ++last_reply);
+    return e;
+}
+static int unread_take(void* ctx, Tracer* t, const TrMessage* m, Taken* k, char** why) {
+    (void)ctx;
+    (void)t;
+    (void)m;
+    (void)k;
+    *why = rei_strdup("the worker stopped on signal 9 (Killed)");
+    return -1;
+}
+static void test_auto(void) {
+    static const char unnamed[] = "[   0.00] build: ScarletNX main 1234abc (clang 23.1.3, Linux x86_64)\n";
+    TrMessage m;
+    cJSON* e;
+    char *t, *said, *want;
+    long report, made;
+    int i;
+    StReport r;
+    serve("https://cdn.discordapp.com/30/game.log", LOG, strlen(LOG));
+    serve("https://cdn.discordapp.com/30/mods.txt", "a list of mods\n", 15);
+    serve("https://cdn.discordapp.com/30/unnamed.log", unnamed, strlen(unnamed));
+    serve("https://cdn.discordapp.com/30/shot.png", "\x89PNG\r\n\x1a\n", 8);
+    now_is += 3601; /* a new hour for the limits */
+    downloads = 0;
+
+    /* a person's log, no mention: a report as a mention's, its footer saying how it came and how it goes */
+    m = unmentioned(3001, 150, "it crashes at the title screen <@&5>");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    CHECK(tr_auto_wanted(&m));
+    e = auto_answer(&m, &report, &said);
+    made = st_by_message(tracer.store, 3001);
+    CHECK(made > 0 && report == made && downloads == 1 && asks_of(150) == 1);
+    t = answer_text(e);
+    HAS(t, ": Some Game\"");
+    HAS(t, "svcBreak");
+    want = rei_format(
+        "Made from your log with no mention. Deleting your message deletes it, as @Tracer delete %ld does", made);
+    HAS(t, want);
+    free(want);
+    want = rei_format("@Tracer delete %ld deletes it", made); /* a mention's footer, replaced */
+    LACKS(t, want);
+    free(want);
+    free(t);
+    want = rei_format("tracer: report #%ld made from message 3001 in channel 22, with no mention\n", made);
+    HAS(said, want);
+    free(want);
+    free(said);
+    CHECK(st_get(tracer.store, made, &r, NULL, NULL) == 1);
+    SAME(r.note, "it crashes at the title screen"); /* its words, the mention of a role left out */
+    CHECK(r.poster == 150 && r.message == 3001 && r.channel == 22 && r.guild == 33);
+    st_report_free(&r);
+    /* the gateway's event again, after a resume: nothing, nothing downloaded */
+    CHECK(!auto_answer(&m, &report, &said) && !report && downloads == 1);
+    SAME(said, "");
+    free(said);
+    tr_message_free(&m);
+    /* deleting the message deletes the report, as for a mention's */
+    CHECK(tr_forget(&tracer, 3001) && st_get(tracer.store, made, &r, NULL, NULL) == 0);
+
+    /* a file read as a log that is none: no report, no reply, the reason in the log; the ask counted, as a mention's */
+    m = unmentioned(3002, 150, "");
+    attach(&m, "mods.txt", "https://cdn.discordapp.com/30/mods.txt", 15);
+    CHECK(!auto_answer(&m, &report, &said) && !report && downloads == 2 && asks_of(150) == 2);
+    SAME(said, "tracer: message 3002 in channel 22, with no mention: no report and no reply; a mention would have been "
+               "told: No ScarletNX log here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith\n");
+    free(said);
+    CHECK(!st_by_message(tracer.store, 3002));
+    tr_message_free(&m);
+    /* two such files: each reason after the other */
+    m = unmentioned(3003, 150, "");
+    attach(&m, "mods.txt", "https://cdn.discordapp.com/30/mods.txt", 15);
+    attach(&m, "setup.exe", "https://cdn.discordapp.com/30/setup.exe", 5);
+    CHECK(!auto_answer(&m, &report, &said) && !report);
+    HAS(said, "told: No ScarletNX log here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith; "
+              "setup.exe: not a log or a screenshot\n");
+    free(said);
+    tr_message_free(&m);
+
+    /* what never waits for a report: no file read as a log, a mention (Tracer's own gateway has it), a direct message,
+       a bot's; nothing downloaded, nothing counted, nothing in the log */
+    downloads = 0;
+    m = unmentioned(3004, 151, "");
+    attach(&m, "shot.png", "https://cdn.discordapp.com/30/shot.png", 8);
+    CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    SAME(said, "");
+    free(said);
+    tr_message_free(&m);
+    m = message(3005, 151, "<@99>");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    free(said);
+    m.mentioned = 0;
+    m.guild = 0;
+    CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    free(said);
+    m.guild = 33;
+    m.bot = 1;
+    CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    free(said);
+    tr_message_free(&m);
+    m = unmentioned(3006, 151, "");
+    attach(&m, "message.txt", "https://cdn.discordapp.com/30/message.txt", 10); /* a paste too long for a message */
+    CHECK(tr_auto_wanted(&m));
+    tr_message_free(&m);
+    m = unmentioned(3006, 151, "");
+    attach(&m, "paste", "https://cdn.discordapp.com/30/paste", 10);
+    free(m.files[0].type);
+    m.files[0].type = rei_strdup("text/plain; charset=utf-8");
+    CHECK(tr_auto_wanted(&m));
+    tr_message_free(&m);
+    CHECK(downloads == 0 && asks_of(151) == 0);
+
+    /* a reply to a report's message: its files go to that report only with a mention */
+    m = unmentioned(3010, 152, "");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    cJSON_Delete(auto_answer(&m, &report, &said));
+    free(said);
+    tr_message_free(&m);
+    made = st_by_message(tracer.store, 3010);
+    CHECK(made > 0);
+    downloads = 0;
+    for (i = 0; i < 3; ++i) { /* the report's message, Tracer's answer to it, and an answer of Tracer's not kept */
+        m = reply_to(3011 + (u64)i, 152, "", i == 0 ? 3010 : i == 1 ? last_reply : 999999);
+        m.mentioned = 0;
+        if (i == 2) m.reply_report = made;
+        attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+        CHECK(!auto_answer(&m, &report, &said) && !report);
+        want = rei_format("tracer: message %d in channel 22, with no mention: no report, as it replies to a message of "
+                          "report #%ld, whose files go to it only with a mention\n",
+                          3011 + i, made);
+        SAME(said, want);
+        free(want);
+        free(said);
+        tr_message_free(&m);
+    }
+    CHECK(downloads == 0 && asks_of(152) == 1);
+    CHECK(tr_forget(&tracer, 3010));
+
+    /* a log that names no game, and no words that do: no report; with words, the words name it */
+    m = unmentioned(3020, 153, "");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/unnamed.log", (double)strlen(unnamed));
+    CHECK(!auto_answer(&m, &report, &said) && !report);
+    HAS(said, "a mention would have been told: The log does not say which game it is: mention me again with the log "
+              "and the game's name.\n");
+    free(said);
+    tr_message_free(&m);
+    m = unmentioned(3021, 153, "Another Game");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/unnamed.log", (double)strlen(unnamed));
+    t = answer_text(auto_answer(&m, &report, &said));
+    free(said);
+    CHECK(report > 0);
+    HAS(t, ": Another Game\"");
+    free(t);
+    tr_message_free(&m);
+    CHECK(tr_forget(&tracer, 3021));
+
+    /* files that could not be read: no report, the log says what a mention would have been told */
+    tracer.take = unread_take;
+    m = unmentioned(3030, 154, "");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    CHECK(!auto_answer(&m, &report, &said) && !report);
+    HAS(said, "tracer: message 3030's files were not read: the worker stopped on signal 9 (Killed)\n");
+    HAS(said, "a mention would have been told: Your files could not be read, so nothing was kept: try again later, "
+              "please.\n");
+    free(said);
+    tr_message_free(&m);
+    tracer.take = NULL;
+
+    /* the disk's floor: refused before any download, the values in the log */
+    tracer.free_bytes = disk_free;
+    tracer.min_free = 1024.0 * 1048576;
+    disk_now = 1030.0 * 1048576;
+    downloads = 0;
+    m = unmentioned(3040, 155, "");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", 10.0 * 1048576);
+    CHECK(!auto_answer(&m, &report, &said) && !report && downloads == 0);
+    HAS(said, "a mention would have been told: Nothing was kept: the site's disk has 1030 MiB free, and Tracer keeps "
+              "1024 MiB of it free; these files (10.0 MiB) would go under that. Tell an administrator, please.\n");
+    free(said);
+    tr_message_free(&m);
+    tracer.free_bytes = NULL;
+    tracer.min_free = 0;
+
+    /* the hourly limit, shared with the mentions: past it, nothing downloaded and nothing said on Discord */
+    for (i = 0; i < TR_HOURLY; ++i) {
+        m = unmentioned(3100 + (u64)i, 156, "");
+        attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+        cJSON_Delete(auto_answer(&m, &report, &said));
+        free(said);
+        CHECK(report > 0 && tr_forget(&tracer, 3100 + (u64)i));
+        tr_message_free(&m);
+    }
+    downloads = 0;
+    m = unmentioned(3200, 156, "");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    CHECK(!auto_answer(&m, &report, &said) && !report && downloads == 0);
+    HAS(said, "a mention would have been told: You sent 10 reports and updates in the last hour: send this one later, "
+              "please.\n");
+    free(said);
+    tr_message_free(&m);
+    m = message(3201, 156, "<@99>"); /* and a mention of the same person is told so */
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/30/game.log", (double)strlen(LOG));
+    t = answer_text(respond(&m));
+    HAS(t, "You sent 10 reports and updates in the last hour");
+    free(t);
+    tr_message_free(&m);
+}
+
 /* another server's administrator neither deletes nor adds to a report of this one */
 static void test_other_guild(void) {
     TrMessage m;
@@ -2358,20 +2600,61 @@ static void test_channels(void) {
     {
         u64 got[3];
         char* why;
-        CHECK(tr_channels_of("all", got, 3, &why) == TR_CHANNELS_ALL && !why);
-        CHECK(tr_channels_of(NULL, got, 3, &why) == 0 && tr_channels_of("", got, 3, &why) == 0 && !why);
-        CHECK(tr_channels_of("70,,71", got, 3, &why) == 2 && got[0] == 70 && got[1] == 71);
-        CHECK(tr_channels_of("All", got, 3, &why) == -2);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "all", got, 3, &why) == TR_CHANNELS_ALL && !why);
+        CHECK(tr_channels_of("TRACER_CHANNELS", NULL, got, 3, &why) == 0 && !why);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "", got, 3, &why) == 0 && !why);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "70,,71", got, 3, &why) == 2 && got[0] == 70 && got[1] == 71);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "All", got, 3, &why) == -2);
         SAME(why, "TRACER_CHANNELS=All: All is neither all nor a channel's id (Developer Mode, Copy Channel ID: its "
                   "digits)");
         free(why);
-        CHECK(tr_channels_of("70,all", got, 3, &why) == -2);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "70,all", got, 3, &why) == -2);
         SAME(why, "TRACER_CHANNELS=70,all: all is neither all nor a channel's id (Developer Mode, Copy Channel ID: its "
                   "digits)");
         free(why);
-        CHECK(tr_channels_of("1,2,3,4", got, 3, &why) == -2);
+        CHECK(tr_channels_of("TRACER_CHANNELS", "1,2,3,4", got, 3, &why) == -2);
         SAME(why, "TRACER_CHANNELS=1,2,3,4 names more than 3 channels");
         free(why);
+    }
+    { /* TRACER_AUTO: none by default; ids or all, each a channel Tracer answers in */
+        u64 got[3];
+        char* why;
+        CHECK(tr_auto_of(NULL, listed, 2, got, 3, &why) == 0 && !why);
+        CHECK(tr_auto_of("", listed, 2, got, 3, &why) == 0 && !why);
+        CHECK(tr_auto_of("71", listed, 2, got, 3, &why) == 1 && got[0] == 71 && !why);
+        CHECK(tr_auto_of("71,70", listed, 2, got, 3, &why) == 2 && got[0] == 71 && got[1] == 70);
+        CHECK(tr_auto_of("all", listed, 2, got, 3, &why) == TR_CHANNELS_ALL && !why);
+        CHECK(tr_auto_of("999", listed, TR_CHANNELS_ALL, got, 3, &why) == 1 && got[0] == 999); /* it answers in all */
+        CHECK(tr_auto_of("71,72", listed, 2, got, 3, &why) == -2);
+        SAME(why, "TRACER_AUTO=71,72: 72 is not one of TRACER_CHANNELS (70,71), where Tracer answers, so no mention "
+                  "could delete a report made there");
+        free(why);
+        CHECK(tr_auto_of("71", listed, 0, got, 3, &why) == -2);
+        SAME(why, "TRACER_AUTO=71: Tracer answers in no channel, as TRACER_CHANNELS is not set, so no mention could "
+                  "delete a report made there");
+        free(why);
+        CHECK(tr_auto_of("all", listed, 0, got, 3, &why) == -2);
+        HAS(why, "TRACER_AUTO=all: Tracer answers in no channel");
+        free(why);
+        CHECK(tr_auto_of("yes", listed, 2, got, 3, &why) == -2);
+        SAME(why, "TRACER_AUTO=yes: yes is neither all nor a channel's id (Developer Mode, Copy Channel ID: its "
+                  "digits)");
+        free(why);
+        CHECK(tr_auto_of("70,71,70,71", listed, 2, got, 3, &why) == -2);
+        SAME(why, "TRACER_AUTO=70,71,70,71 names more than 3 channels");
+        free(why);
+        said = tr_auto_said(got, 0);
+        SAME(said, "none, as TRACER_AUTO is not set: a log becomes a report only with a mention");
+        free(said);
+        said = tr_auto_said(listed, 2);
+        SAME(said, "70,71, their threads too: a message with a log there becomes a report with no mention, handed over "
+                   "by ReiWimsy's gateway, which alone is shown its files");
+        free(said);
+        said = tr_auto_said(listed, TR_CHANNELS_ALL);
+        SAME(said,
+             "every channel I answer in, as TRACER_AUTO=all, their threads too: a message with a log there becomes "
+             "a report with no mention, handed over by ReiWimsy's gateway, which alone is shown its files");
+        free(said);
     }
 }
 
@@ -5058,6 +5341,7 @@ static void every_test(const char* self_path) {
         test_disk();
         test_other_guild();
         test_replies();
+        test_auto();
         test_mcp_grep();
         test_mcp_keys();
         test_worker(self_path);
@@ -5078,9 +5362,10 @@ static void every_test(const char* self_path) {
 int main(int argc, char** argv) {
     char *db, *command;
     int files_only = argc == 2 && !strcmp(argv[1], "--files"); /* scripts/test-mutants.py's, as --rules */
+    int auto_only = argc == 2 && !strcmp(argv[1], "--auto");   /* the same: TRACER_AUTO and its reports */
     if (argc == 2 && !strcmp(argv[1], "--rules")) return rules_only();
     if (argc == 2 && !strcmp(argv[1], "--probe")) return probe_only();
-    if (argc == 2 && !files_only) return as_worker(argv[1]);
+    if (argc == 2 && !files_only && !auto_only) return as_worker(argv[1]);
     rei_now = clock_now;
     strcpy(site, "/tmp/tracer-test-XXXXXX");
     if (!mkdtemp(site)) {
@@ -5113,6 +5398,9 @@ int main(int argc, char** argv) {
         test_public_log();
         test_upstream_text();
         if (tracer.store) test_zip_reports();
+    } else if (auto_only) {
+        test_channels();
+        if (tracer.store) test_auto();
     } else
         every_test(argv[0]);
     st_close(tracer.store);

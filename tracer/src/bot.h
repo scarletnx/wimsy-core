@@ -22,6 +22,13 @@ void tb_settings(void (*end)(void));
 struct discord* tb_start(const char* self);
 /* the bot's user id, asked of Discord with its token after tb_start: 0 when Discord did not say */
 u64 tb_user(void);
+/* whether TRACER_AUTO names channels, after tb_settings: their messages with a log become reports with no mention,
+   which only a gateway with the Message Content intent (ReiWimsy's) is shown, so tracer alone refuses it */
+int tb_auto_on(void);
+/* a message that does not mention the bot, as another bot's gateway with the Message Content intent sent it (its JSON):
+   one with a log waits for the thread, which makes a report of it in TRACER_AUTO's channels (report.h's tr_auto); the
+   others are dropped. On the caller's gateway thread, which it only queues on; nothing without TRACER_AUTO */
+void tb_auto(const char* json, size_t len);
 /* the line that says why its gateway stopped: discord_run's code */
 void tb_stopped(struct discord* client, CCORDcode code);
 #endif
