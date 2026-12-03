@@ -33,7 +33,7 @@ environment (`GIT_CONFIG_*`), and `push.sh` gives curl the push token from its h
 | AccordWimsy's `GITHUB_TOKEN` | GitHub, fine-grained, of the organization | read-only: Contents, Issues, Pull requests, Metadata |
 | AccordWimsy's `ACCORDWIMSY_FORGEJO_TOKEN` | the forge, its own user | `write:repository`, `write:issue`, `write:organization`, `read:user` |
 | ReiWimsy's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History, Manage Messages (its first round deletes the webhooks' cards) |
-| Tracer's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History |
+| Tracer's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History; the scope `applications.commands`, for `/tracer` |
 
 ReiWimsy's gateway asks for the Message Content intent (it reads a message's text for the numbers it names, and with
 `TRACER_AUTO` hands Tracer the messages with files that do not mention it); Tracer's asks for no privileged intent,

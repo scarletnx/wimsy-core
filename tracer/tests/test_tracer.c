@@ -38,6 +38,7 @@
 #include "mcp.h"
 #include "message.h"
 #include "probe.h"
+#include "command.h"
 #include "report.h"
 #include "rules.h"
 #include "site.h"
@@ -5586,6 +5587,187 @@ static void test_agents(void) {
     CHECK(tr_forget(&tracer, 4002) && tr_forget(&tracer, 4003) && tr_forget(&tracer, 4009) && tr_forget(&tracer, 4010));
 }
 
+/* /tracer (command.h): its definition, an interaction read, and each answer, the database changed by it */
+static char* slash_json(const char* group, const char* verb, const char* kind, const char* target, u64 user,
+                        const char* roles) {
+    const char* arg = !target                 ? ""
+                      : !strcmp(kind, "user") ? ",\"options\":[{\"type\":6,\"name\":\"user\",\"value\":\""
+                                              : ",\"options\":[{\"type\":8,\"name\":\"role\",\"value\":\"";
+    return rei_format("{\"id\":\"9000\",\"application_id\":\"200\",\"type\":2,\"token\":\"tok-en_1\",\"guild_id\":"
+                      "\"33\",\"channel_id\":\"22\",\"member\":{\"user\":{\"id\":\"%llu\"},\"roles\":[%s]},\"data\":{"
+                      "\"name\":\"tracer\",\"options\":[{\"type\":2,\"name\":\"%s\",\"options\":[{\"type\":1,\"name\":"
+                      "\"%s\"%s%s%s}]}],\"resolved\":{\"users\":{\"600\":{\"id\":\"600\",\"bot\":true}}}}}",
+                      (unsigned long long)user, roles, group, verb, arg, target ? target : "", target ? "\"}]" : "");
+}
+/* the answer to that use, by its server's owner (owner 1) or not: its text, and whether it is shown to its user alone */
+static char* slash_said(const char* group, const char* verb, const char* kind, const char* target, u64 user,
+                        const char* roles, int owner, int* alone) {
+    static const u64 admins[] = {77};
+    char* json = slash_json(group, verb, kind, target, user, roles);
+    TrSlash use;
+    cJSON* e;
+    char* text = NULL;
+    *alone = -1;
+    if (!tr_slash_of(json, strlen(json), &use)) {
+        fprintf(stderr, "  not a use of /tracer: %s\n", json);
+        free(json);
+        return rei_strdup("");
+    }
+    e = tr_slash_answer(tracer.store, &use, owner, admins, 1, 1796256000.0);
+    CHECK(jnum(e, "type") == 4);
+    CHECK(cJSON_IsArray(jpath(e, "data.allowed_mentions.parse")) &&
+          cJSON_GetArraySize(jpath(e, "data.allowed_mentions.parse")) == 0); /* it pings no one */
+    *alone = jnum(jpath(e, "data"), "flags") == 64;
+    text = rei_strdup(jstr(jpath(e, "data"), "content") ? jstr(jpath(e, "data"), "content") : "");
+    cJSON_Delete(e);
+    tr_slash_free(&use);
+    free(json);
+    return text;
+}
+static void slash_is(const char* group, const char* verb, const char* kind, const char* target, u64 user,
+                     const char* roles, int owner, int alone, const char* want) {
+    int shown;
+    char* got = slash_said(group, verb, kind, target, user, roles, owner, &shown);
+    SAME(got, want);
+    CHECK(shown == alone);
+    free(got);
+}
+static void test_slash(void) {
+    TrSlash use;
+    cJSON* defined = tr_slash_commands();
+    char* t = cJSON_PrintUnformatted(defined);
+    u64 application, guilds[4];
+    /* the definition: /tracer agents and roles, each add (one required user or role), remove and list */
+    CHECK(cJSON_GetArraySize(defined) == 1);
+    SAME(jstr(cJSON_GetArrayItem(defined, 0), "name"), "tracer");
+    HAS(t, "{\"type\":2,\"name\":\"agents\"");
+    HAS(t, "{\"type\":1,\"name\":\"add\",\"description\":\"Make someone an agent\",\"options\":[{\"type\":6,\"name\":"
+           "\"user\",\"description\":\"The bot or the person\",\"required\":true}]}");
+    HAS(t, "{\"type\":2,\"name\":\"roles\"");
+    HAS(t, "{\"type\":8,\"name\":\"role\",\"description\":\"The role\",\"required\":true}");
+    free(t);
+    cJSON_Delete(defined);
+    {
+        const char* ready = "{\"application\":{\"id\":\"200\"},\"guilds\":[{\"id\":\"33\",\"unavailable\":true},{"
+                            "\"id\":\"34\"},{\"id\":\"x\"}]}";
+        CHECK(tr_ready_guilds(ready, strlen(ready), &application, guilds, 4) == 2 && application == 200 &&
+              guilds[0] == 33 && guilds[1] == 34);
+        CHECK(tr_ready_guilds(ready, strlen(ready), &application, guilds, 1) == 1); /* max at most */
+        CHECK(tr_ready_guilds("{}", 2, &application, guilds, 4) == 0 && !application);
+    }
+
+    /* an interaction read: its user, roles, target and whether that is a bot; others are no use of /tracer */
+    t = slash_json("agents", "add", "user", "600", 8, "\"5\",\"6\"");
+    CHECK(tr_slash_of(t, strlen(t), &use));
+    CHECK(use.id == 9000 && use.guild == 33 && use.channel == 22 && use.user == 8 && use.nroles == 2 &&
+          use.roles[1] == 6 && use.group == TR_SLASH_AGENTS && use.verb == TR_SLASH_ADD && use.target == 600 &&
+          use.bot);
+    SAME(use.token, "tok-en_1");
+    SAME(use.asked, "agents add");
+    tr_slash_free(&use);
+    free(t);
+    {
+        static const char* const not_ours[] = {
+            "{\"id\":\"1\",\"type\":3,\"token\":\"t\",\"user\":{\"id\":\"8\"},\"data\":{\"name\":\"tracer\"}}",
+            "{\"id\":\"1\",\"type\":2,\"token\":\"t\",\"user\":{\"id\":\"8\"},\"data\":{\"name\":\"aogo\"}}",
+            "{\"id\":\"1\",\"type\":2,\"user\":{\"id\":\"8\"},\"data\":{\"name\":\"tracer\"}}",
+            "{\"id\":\"1\",\"type\":2,\"token\":\"t\",\"data\":{\"name\":\"tracer\"}}",
+            "not json",
+        };
+        size_t i;
+        for (i = 0; i < sizeof not_ours / sizeof *not_ours; ++i)
+            CHECK(!tr_slash_of(not_ours[i], strlen(not_ours[i]), &use) && !use.token);
+    }
+
+    /* no role yet: the owner and TRACER_ADMINS alone add agents and roles, the others told so, to them alone */
+    slash_is("roles", "list", "", NULL, 8, "", 0, 1,
+             "No role: only the server's owner and Tracer's administrators (TRACER_ADMINS) add and remove agents "
+             "here.");
+    slash_is("agents", "add", "user", "600", 8, "\"5\"", 0, 1,
+             "Only the server's owner and Tracer's administrators (TRACER_ADMINS) add and remove agents here, as no "
+             "role does yet (`/tracer roles add`).");
+    slash_is("roles", "add", "role", "5", 8, "\"5\"", 0, 1,
+             "Only the server's owner and Tracer's administrators (TRACER_ADMINS) choose the roles that add and remove "
+             "agents.");
+    slash_is("roles", "add", "role", "5", 1, "", 1, 0, "Members with <@&5> add and remove agents now, as <@1> set.");
+    slash_is("roles", "add", "role", "5", 77, "", 0, 0,
+             "Members with <@&5> add and remove agents already, as <@1> set on 2026-12-03: nothing changed.");
+    slash_is("roles", "list", "", NULL, 8, "", 0, 1,
+             "The roles whose members add and remove agents here (1), beside the server's owner and Tracer's "
+             "administrators (TRACER_ADMINS): <@&5> (by <@1>, 2026-12-03)");
+
+    /* a member with the role changes the agents, never the roles */
+    slash_is("roles", "add", "role", "6", 8, "\"5\"", 0, 1,
+             "Only the server's owner and Tracer's administrators (TRACER_ADMINS) choose the roles that add and remove "
+             "agents.");
+    slash_is("roles", "remove", "role", "5", 8, "\"5\"", 0, 1,
+             "Only the server's owner and Tracer's administrators (TRACER_ADMINS) choose the roles that add and remove "
+             "agents.");
+    /* a member with the role adds an agent, said in the channel; one without it is told which roles do */
+    slash_is("agents", "add", "user", "600", 8, "\"4\",\"5\"", 0, 0,
+             "<@600> is an agent now, added by <@8>: a log it sends is a run of the build its words name first, `main` "
+             "or `PR #N`.");
+    CHECK(st_agent(tracer.store, 600) == 1);
+    slash_is("agents", "add", "user", "600", 77, "", 0, 0,
+             "<@600> is an agent already, added by <@8> on 2026-12-03: nothing changed.");
+    slash_is("agents", "add", "user", "601", 9, "\"4\"", 0, 1,
+             "Only the server's owner, Tracer's administrators (TRACER_ADMINS) and members with one of these roles "
+             "add and remove agents here: <@&5> (by <@1>, 2026-12-03). You have none of them.");
+    CHECK(st_agent(tracer.store, 601) == 0);
+    slash_is("agents", "add", "user", "601", 77, "", 0, 0, /* a TRACER_ADMINS user, with no role */
+             "<@601> is an agent now, added by <@77>: a log it sends is a run of the build its words name first, "
+             "`main` or `PR #N`.");
+    slash_is("agents", "list", "", NULL, 9, "", 0, 1,
+             "The agents (2): <@600> (by <@8>, 2026-12-03), <@601> (by <@77>, 2026-12-03)");
+    slash_is("agents", "remove", "user", "602", 1, "", 1, 0,
+             "<@602> is no agent, so nothing was removed. The agents (2): <@600> (by <@8>, 2026-12-03), <@601> (by "
+             "<@77>, 2026-12-03)");
+    slash_is("agents", "remove", "user", "600", 8, "\"5\"", 0, 0,
+             "<@600> is no agent now, removed by <@8>; the reports it sent stay runs of their builds.");
+    CHECK(st_agent(tracer.store, 600) == 0);
+    CHECK(st_agent_remove(tracer.store, 601) == 1);
+    slash_is("agents", "list", "", NULL, 9, "", 0, 1, "There are no agents: a bot's message is taken from none.");
+
+    /* a role is its server's: another server's members with it change nothing here */
+    {
+        char *json = slash_json("agents", "add", "user", "600", 8, "\"5\""), *at = strstr(json, "\"33\"");
+        cJSON* e;
+        memcpy(at, "\"34\"", 4);
+        CHECK(tr_slash_of(json, strlen(json), &use) && use.guild == 34);
+        e = tr_slash_answer(tracer.store, &use, 0, NULL, 0, 1796256000.0);
+        HAS(jstr(jpath(e, "data"), "content"), "as no role does yet");
+        CHECK(st_agent(tracer.store, 600) == 0);
+        cJSON_Delete(e);
+        tr_slash_free(&use);
+        free(json);
+    }
+    /* the roles taken back; one that is none said with the roles there are */
+    slash_is("roles", "remove", "role", "5", 77, "", 0, 0,
+             "Members with <@&5> add and remove agents no more, as <@77> set.");
+    slash_is("roles", "remove", "role", "5", 1, "", 1, 0,
+             "<@&5> is not a role that adds and removes agents, so nothing was removed. No role is one: the server's "
+             "owner and Tracer's administrators (TRACER_ADMINS) alone are.");
+
+    /* a command Tracer does not have, one with no user, and a direct message */
+    slash_is("agents", "purge", "", NULL, 1, "", 1, 1,
+             "Tracer has no `/tracer agents purge`: it has `/tracer agents add`, `remove` and `list`, and `/tracer "
+             "roles add`, `remove` and `list`.");
+    slash_is("agents", "add", "", NULL, 1, "", 1, 1,
+             "Tracer has no `/tracer agents add`: it has `/tracer agents add`, `remove` and `list`, and `/tracer roles "
+             "add`, `remove` and `list`.");
+    {
+        const char* dm = "{\"id\":\"1\",\"type\":2,\"token\":\"t\",\"channel_id\":\"3\",\"user\":{\"id\":\"8\"},"
+                         "\"data\":{\"name\":\"tracer\",\"options\":[{\"type\":2,\"name\":\"agents\",\"options\":[{"
+                         "\"type\":1,\"name\":\"list\"}]}]}}";
+        cJSON* e;
+        CHECK(tr_slash_of(dm, strlen(dm), &use) && !use.guild && use.user == 8);
+        e = tr_slash_answer(tracer.store, &use, 0, NULL, 0, 1796256000.0);
+        SAME(jstr(jpath(e, "data"), "content"), "Tracer's commands answer in a server, not in a direct message.");
+        cJSON_Delete(e);
+        tr_slash_free(&use);
+    }
+}
+
 static int rules_only(void) {
     test_rules();
     fprintf(stderr, "tracer rules: %d of %d checks passed\n", checks - failures, checks);
@@ -5630,6 +5812,7 @@ static void every_test(const char* self_path) {
         test_replies();
         test_auto();
         test_agents();
+        test_slash();
         test_mcp_grep();
         test_mcp_keys();
         test_worker(self_path);
@@ -5691,6 +5874,7 @@ int main(int argc, char** argv) {
         if (tracer.store) {
             test_auto();
             test_agents();
+            test_slash();
         }
     } else
         every_test(argv[0]);

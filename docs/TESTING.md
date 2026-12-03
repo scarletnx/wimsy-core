@@ -91,7 +91,10 @@ temporary folder:
   a pull request in each spelling, and what names none) on the reply, the page and the JSON, a person's words that
   name a build marking nothing, each refusal said to the agent (no build in its words, a first log that names none, a
   `report.jsonl` first, a `-dirty` build), an agent's run of Amberlith, an agent taken off the list, and an agent's
-  hourly limit of a hundred;
+  hourly limit of a hundred; `/tracer`: its definition, an interaction read (and what is none), each answer word for
+  word (the owner, `TRACER_ADMINS`, a member with a role and one without, a change that changes nothing, a remove of
+  one that is none, the lists), each pinging no one, another server's role changing nothing, an unknown command and a
+  direct message;
 - a database of the first schema upgraded, a deleted message, a report's number never reused, the hourly limit, the
   site's disk kept free (a report and an update refused under `TRACER_MIN_FREE` before any download, with the MiB
   said, one that fits taken, a disk that cannot be read, no floor), the JSON with no Discord id, the channels it
@@ -219,6 +222,11 @@ In a job of its own, on each pull request and each push to main, the bots built 
   the first; the log, handed over by ReiWimsy's gateway, has to become report #1, answered by Tracer with its footer,
   downloaded once and in the site with its home folder as `~`; the other file has to get no answer and its log line;
   then the gateways close under both and the program ends with status 1.
+- `tracer-agents`: Tracer's READY names a server, whose owner the fake's `GET guilds/5` names: Tracer has to register
+  `/tracer` there and say so, make bot 300 an agent when the owner uses `/tracer agents add` (its answer, through the
+  interaction's callback, and its log line naming both), then answer bot 300's log, sent with a mention and `main` as
+  its first word, with report #1 as a run of main at the log's commit, and bot 301's, which is no agent, with nothing,
+  its log line saying whose it was, its log never downloaded.
 - `nightly`: `reiwimsy`'s first round on a nightly channel as cards of one per nightly left it, its state keeping one of
   them: the channel has to hold someone's message, then the newest nightly's card, then main's, the old cards (the one
   its state keeps among them) and a webhook's deleted.
@@ -229,7 +237,7 @@ sends Discord, its CDN and GitHub to the fake and whose CA bundle, libcurl's (`c
 the test makes. It needs util-linux, iproute2, python3, openssl and libcurl's headers. One by hand:
 
     sh rei/tests/test_gateway.sh PROGRAM BINARY    # one of reiwimsy, tracer, tracer-all, zombie, tracer-zombie,
-                                                   # unready, tracer-unready, stalled, nightly
+                                                   # unready, tracer-unready, stalled, nightly, both, tracer-agents
 
 ## The themes
 

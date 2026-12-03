@@ -40,7 +40,8 @@ typedef struct {
     long pr;
 } StReport;
 
-/* someone whose reports are runs of a build: a person or a bot, added by a TRACER_ADMINS user */
+/* someone whose reports are runs of a build, a person or a bot (user), or a role whose members add and remove them
+   (user is the role's id): who added it (by), and when */
 typedef struct {
     u64 user, by;
     double added;
@@ -87,6 +88,16 @@ int st_agent_add(Store* s, u64 user, double when, u64 by);
 int st_agent_remove(Store* s, u64 user);
 /* every agent, the first added first; *agents owned (free), NULL for none. 0, or -1 said in the log */
 int st_agents(Store* s, StAgent** agents, int* n);
+/* agent user, who added it and when, into *a: 1, 0 when it is none, -1 said in the log */
+int st_agent_get(Store* s, u64 user, StAgent* a);
+/* role of guild made one whose members add and remove agents, at when by by: 1, 0 when it was one already (kept as it
+   was), -1 said in the log */
+int st_role_add(Store* s, u64 guild, u64 role, double when, u64 by);
+/* role of guild one no more: 1, 0 when it was none, -1 said in the log */
+int st_role_remove(Store* s, u64 guild, u64 role);
+/* guild's roles that add and remove agents (each StAgent's user the role), the first added first; *roles owned (free),
+   NULL for none. 0, or -1 said in the log */
+int st_roles(Store* s, u64 guild, StAgent** roles, int* n);
 /* r's id given to r (r->id ignored) with its files: 0, or -1 said in the log */
 int st_add(Store* s, StReport* r, const StFile* files, int nfiles);
 /* poster's ask at when, a report or an update whose files are downloaded: 1 when poster asked max times since since

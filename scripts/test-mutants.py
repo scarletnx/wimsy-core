@@ -9,7 +9,7 @@ paths outside a home cut, the limits said with their values; the worker's locale
 suite), what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
 worker's answer), and a log sent with no mention in TRACER_AUTO's channels and the agents' reports (report.c,
 message.c and channels.c, test_tracer --auto: what is taken, what is left out, what is said and where, the build an
-agent's report is a run of). A mutant the tests pass is a rule nothing holds.
+agent's report is a run of, and /tracer's answers in command.c). A mutant the tests pass is a rule nothing holds.
 Each runs in a copy of the tree in a temporary folder; the checkout is never written.
 
     python3 scripts/test-mutants.py [--root DIR] [--cc CC]
@@ -443,6 +443,36 @@ AUTO = (
         'report.c',
         '    r.agent = run != NULL;\n    r.pr = run ? run->pr : 0;\n    r.version = rei_strdup(p->version);',
         '    r.agent = 0;\n    r.pr = run ? run->pr : 0;\n    r.version = rei_strdup(p->version);',
+    ),
+    (
+        'anyone adds and removes agents and roles',
+        'command.c',
+        '    may = owner || listed(admins, nadmins, s->user);',
+        '    may = 1;',
+    ),
+    (
+        'a member with a role of /tracer roles chooses the roles too',
+        'command.c',
+        '    if (s->group == TR_SLASH_AGENTS)\n        for (i = 0;',
+        '    if (1)\n        for (i = 0;',
+    ),
+    (
+        'a role counts whoever has it, listed or not',
+        'command.c',
+        'may = listed(s->roles, s->nroles, roles[i].user);',
+        'may = s->nroles > 0;',
+    ),
+    (
+        'a refusal is said in the channel',
+        'command.c',
+        '                       "and remove agents.",\n                       1);',
+        '                       "and remove agents.",\n                       0);',
+    ),
+    (
+        'an answer pings whom it names',
+        'command.c',
+        '    cJSON_AddArrayToObject(cJSON_AddObjectToObject(data, "allowed_mentions"), "parse");',
+        '    (void)data;',
     ),
     (
         'an agent\'s hourly limit is a person\'s',

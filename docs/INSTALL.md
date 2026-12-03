@@ -152,10 +152,13 @@ In the Developer Portal:
    mention), and without it such a reply is told to send the log again ([Tracer](./TRACER.md#a-log-sent-without-the-mention)).
    Public Bot off.
 2. About me: what it keeps, that the site shows no names, and `@Tracer help`.
-3. Invite (OAuth2, scope `bot`), with only what it needs: View Channels, Send Messages, Send Messages in Threads, Embed
-   Links, Read Message History (a reply needs it):
+3. Invite (OAuth2, scopes `bot` and `applications.commands`, which `/tracer` needs), with only what it needs: View
+   Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History (a reply needs it):
 
-   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=274877991936`
+   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot+applications.commands&permissions=274877991936`
+
+   A server it joined with `bot` alone refuses `/tracer`'s registration (its start's `commands:` line says so): the
+   same link again adds the scope, with no need to remove the bot first.
 
 An id for `TRACER_CHANNELS` or `TRACER_ADMINS`: Developer Mode, right click, Copy Channel ID or Copy User ID. A forum
 channel's id takes its posts too. `TRACER_CHANNELS=all` takes reports in every channel and thread the bot can read, as

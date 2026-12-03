@@ -81,9 +81,11 @@ static const char* const UPGRADES[] = {
     "ALTER TABLE reports ADD COLUMN told REAL NOT NULL DEFAULT 0;",
     /* 11, the reports of one failure, found by their signature */
     "CREATE INDEX reports_signature ON reports(signature, id);",
-    /* 12, the agents whose reports are runs of a build (who added each, and when), and each report's: an agent's, of
-       main (pr 0) or of a pull request's head */
+    /* 12, the agents whose reports are runs of a build (who added each, and when), the roles whose members add and
+       remove them in each server, and each report's: an agent's, of main (pr 0) or of a pull request's head */
     "CREATE TABLE agents(user INTEGER PRIMARY KEY, added REAL NOT NULL, by INTEGER NOT NULL);"
+    "CREATE TABLE agent_roles(guild INTEGER NOT NULL, role INTEGER NOT NULL, added REAL NOT NULL, by INTEGER NOT NULL,"
+    " PRIMARY KEY(guild, role));"
     "ALTER TABLE reports ADD COLUMN agent INTEGER NOT NULL DEFAULT 0;"
     "ALTER TABLE reports ADD COLUMN pr INTEGER NOT NULL DEFAULT 0;"};
 
@@ -305,33 +307,88 @@ int st_agent_remove(Store* s, u64 user) {
     return !ok ? -1 : sqlite3_changes(s->db) ? 1 : 0;
 }
 
+static int agent_rows(Store* s, sqlite3_stmt* q, StAgent** to, int* n, const char* what);
 int st_agents(Store* s, StAgent** agents, int* n) {
-    sqlite3_stmt* q = prepared(s, "SELECT user, added, by FROM agents ORDER BY added, user");
+    return agent_rows(s, prepared(s, "SELECT user, added, by FROM agents ORDER BY added, user"), agents, n,
+                      "the agents listed");
+}
+
+int st_agent_get(Store* s, u64 user, StAgent* a) {
+    sqlite3_stmt* q = prepared(s, "SELECT user, added, by FROM agents WHERE user = ?");
+    int step;
+    memset(a, 0, sizeof *a);
+    if (!q) return -1;
+    sqlite3_bind_int64(q, 1, (sqlite3_int64)user);
+    step = sqlite3_step(q);
+    if (step == SQLITE_ROW) {
+        a->user = (u64)sqlite3_column_int64(q, 0);
+        a->added = sqlite3_column_double(q, 1);
+        a->by = (u64)sqlite3_column_int64(q, 2);
+    } else if (step != SQLITE_DONE)
+        said(s, "an agent read");
+    sqlite3_finalize(q);
+    return step == SQLITE_ROW ? 1 : step == SQLITE_DONE ? 0 : -1;
+}
+
+int st_role_add(Store* s, u64 guild, u64 role, double when, u64 by) {
+    sqlite3_stmt* q = prepared(s, "INSERT OR IGNORE INTO agent_roles(guild, role, added, by) VALUES(?, ?, ?, ?)");
+    int ok;
+    if (!q) return -1;
+    sqlite3_bind_int64(q, 1, (sqlite3_int64)guild);
+    sqlite3_bind_int64(q, 2, (sqlite3_int64)role);
+    sqlite3_bind_double(q, 3, when);
+    sqlite3_bind_int64(q, 4, (sqlite3_int64)by);
+    ok = sqlite3_step(q) == SQLITE_DONE;
+    if (!ok) said(s, "a role added");
+    sqlite3_finalize(q);
+    return !ok ? -1 : sqlite3_changes(s->db) ? 1 : 0;
+}
+
+int st_role_remove(Store* s, u64 guild, u64 role) {
+    sqlite3_stmt* q = prepared(s, "DELETE FROM agent_roles WHERE guild = ? AND role = ?");
+    int ok;
+    if (!q) return -1;
+    sqlite3_bind_int64(q, 1, (sqlite3_int64)guild);
+    sqlite3_bind_int64(q, 2, (sqlite3_int64)role);
+    ok = sqlite3_step(q) == SQLITE_DONE;
+    if (!ok) said(s, "a role removed");
+    sqlite3_finalize(q);
+    return !ok ? -1 : sqlite3_changes(s->db) ? 1 : 0;
+}
+
+/* each row of q as an StAgent (its first column the user or the role), into *to; 0, or -1 said in the log */
+static int agent_rows(Store* s, sqlite3_stmt* q, StAgent** to, int* n, const char* what) {
     int step, cap = 0;
-    *agents = NULL;
+    *to = NULL;
     *n = 0;
     if (!q) return -1;
     while ((step = sqlite3_step(q)) == SQLITE_ROW) {
         if (*n == cap) {
-            StAgent* more = realloc(*agents, sizeof **agents * (size_t)(cap = cap ? cap * 2 : 8));
+            StAgent* more = realloc(*to, sizeof **to * (size_t)(cap = cap ? cap * 2 : 8));
             if (!more) {
                 fputs(REI_NAME ": out of memory\n", stderr);
                 abort();
             }
-            *agents = more;
+            *to = more;
         }
-        (*agents)[*n].user = (u64)sqlite3_column_int64(q, 0);
-        (*agents)[*n].added = sqlite3_column_double(q, 1);
-        (*agents)[*n].by = (u64)sqlite3_column_int64(q, 2);
+        (*to)[*n].user = (u64)sqlite3_column_int64(q, 0);
+        (*to)[*n].added = sqlite3_column_double(q, 1);
+        (*to)[*n].by = (u64)sqlite3_column_int64(q, 2);
         ++*n;
     }
-    if (step != SQLITE_DONE) said(s, "the agents listed");
+    if (step != SQLITE_DONE) said(s, what);
     sqlite3_finalize(q);
     if (step == SQLITE_DONE) return 0;
-    free(*agents);
-    *agents = NULL;
+    free(*to);
+    *to = NULL;
     *n = 0;
     return -1;
+}
+
+int st_roles(Store* s, u64 guild, StAgent** roles, int* n) {
+    sqlite3_stmt* q = prepared(s, "SELECT role, added, by FROM agent_roles WHERE guild = ? ORDER BY added, role");
+    if (q) sqlite3_bind_int64(q, 1, (sqlite3_int64)guild);
+    return agent_rows(s, q, roles, n, "the roles listed");
 }
 
 int st_link(Store* s, u64 message, long report) {

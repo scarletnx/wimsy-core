@@ -34,6 +34,11 @@ given the text and files of 80 alone, as Discord gives a bot without the Message
 naming the bot whose token posted it. GitHub answers issue 12. Two seconds after Tracer has answered 80 and 82 and
 ReiWimsy 81 (or 30 s), the drop.
 
+agents, for Tracer alone (user 100): its READY names server 5, whose owner is user 8. Once Tracer has registered
+/tracer there (a PUT of the server's commands, a line naming them), user 8 uses /tracer agents add on bot 300 (a line
+says the answer Tracer gave it); then bot 300 and bot 301 each send a ScarletNX log mentioning Tracer, "main, round 1"
+(messages 90 and 91). Tracer's answers are lines; two seconds after it answered 90 (or 30 s), the drop.
+
 nightly: the nightly channel 5 as cards of one per nightly left it: a webhook's old card, the bot's card of nightly C
 (the one test_gateway.sh's state keeps), the same card again (one the state forgot), and someone talking. GitHub answers
 what drawing the nightly's card (C) and main's (its prerelease, D) asks; Discord's channel listing, POST, PATCH and
@@ -51,7 +56,7 @@ import sys
 import time
 
 CERT, KEY, DROP_AFTER = sys.argv[1], sys.argv[2], sys.argv[3]
-MODES = ("github", "ready", "replies", "nightly", "zombie", "unready", "stalled", "both")
+MODES = ("github", "ready", "replies", "nightly", "zombie", "unready", "stalled", "both", "agents")
 if DROP_AFTER not in MODES:
     sys.exit(f"fake_discord.py: DROP_AFTER is {DROP_AFTER!r}, not one of {', '.join(MODES)}")
 ME = {"id": "100", "username": "FakeBot", "discriminator": "0", "bot": True}
@@ -62,6 +67,8 @@ ready_bots = {}  # both: the send of each bot's gateway connection, by its user 
 both_started = False
 
 cue = asyncio.Event()  # what the drop waits for
+registered = asyncio.Event()  # agents: Tracer's commands registered in server 5
+callbacks = asyncio.Queue()  # agents: each interaction's answer, its JSON
 posted = asyncio.Queue()  # each message a bot posts, its JSON
 broken = False
 connections = 0  # the gateway connections made so far
@@ -95,6 +102,8 @@ CDN = {
     LOG_PATH: LOG,
     "/attachments/6/82/game.log": LOG,
     "/attachments/6/83/mods.txt": "a list of mods\n",
+    "/attachments/6/90/game.log": LOG,
+    "/attachments/6/91/game.log": LOG,
 }
 
 
@@ -348,6 +357,73 @@ async def gateway(reader, writer, headers):
             say(f"discord: no answer in 30 s from {sorted(wanted)}")
         cue.set()
 
+    async def agents():
+        """/tracer agents add on bot 300 by the server's owner, then a log from bot 300 and one from bot 301"""
+        try:
+            await asyncio.wait_for(registered.wait(), 30)
+        except TimeoutError:
+            say("discord: /tracer was not registered in server 5 in 30 s")
+            cue.set()
+            return
+        use = {
+            "id": "9000",
+            "application_id": ME["id"],
+            "type": 2,
+            "token": "tok-en_1",
+            "guild_id": "5",
+            "channel_id": "6",
+            "member": {"user": {"id": "8", "username": "owner"}, "roles": []},
+            "data": {
+                "name": "tracer",
+                "options": [
+                    {
+                        "type": 2,
+                        "name": "agents",
+                        "options": [
+                            {"type": 1, "name": "add", "options": [{"type": 6, "name": "user", "value": "300"}]}
+                        ],
+                    }
+                ],
+                "resolved": {"users": {"300": {"id": "300", "username": "agentbot", "bot": True}}},
+            },
+        }
+        send({"op": 0, "t": "INTERACTION_CREATE", "s": 2, "d": use})
+        await writer.drain()
+        say("gateway: INTERACTION_CREATE 9000, /tracer agents add 300 by user 8")
+        try:
+            got = await asyncio.wait_for(callbacks.get(), 30)
+            say(f"discord: interaction 9000 answered: {got['data']['content']}")
+        except TimeoutError:
+            say("discord: interaction 9000 not answered in 30 s")
+            cue.set()
+            return
+        for seq, (message, author) in enumerate((("90", "300"), ("91", "301")), start=3):
+            sent = {
+                "id": message,
+                "channel_id": "6",
+                "guild_id": "5",
+                "type": 0,
+                "author": {"id": author, "username": "bot" + author, "bot": True},
+                "member": {"roles": []},
+                "content": "<@" + ME["id"] + "> main, round 1",
+                "mentions": [ME],
+                "attachments": [attached(message, "game.log")],
+            }
+            send({"op": 0, "t": "MESSAGE_CREATE", "s": seq, "d": sent})
+        await writer.drain()
+        say("gateway: MESSAGE_CREATE 90 by bot 300 and 91 by bot 301, each a log mentioning Tracer")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                got = await asyncio.wait_for(posted.get(), max(0.1, deadline - time.monotonic()))
+            except TimeoutError:
+                break
+            to = got["body"].get("message_reference", {}).get("message_id")
+            say(f"discord: answered to {to}: {json.dumps(got['body'])}")
+            if to == "90":
+                deadline = min(deadline, time.monotonic() + 2)  # what else comes within 2 s
+        cue.set()
+
     async def ack():
         nonlocal acks
         await asyncio.sleep(0.3)
@@ -382,7 +458,8 @@ async def gateway(reader, writer, headers):
                 break
             if op == 2:
                 user = TRACER_ME if json.loads(data).get("d", {}).get("token") == TRACER_TOKEN else ME
-                ready = {"v": 10, "user": user, "guilds": [], "session_id": "fake", "shard": [0, 1]}
+                guilds = [{"id": "5", "unavailable": True}] if DROP_AFTER == "agents" else []
+                ready = {"v": 10, "user": user, "guilds": guilds, "session_id": "fake", "shard": [0, 1]}
                 ready["resume_gateway_url"] = "wss://gateway.discord.gg"
                 ready["application"] = {"id": user["id"], "flags": 0}
                 send({"op": 0, "t": "READY", "s": 1, "d": ready})
@@ -400,6 +477,8 @@ async def gateway(reader, writer, headers):
                     cue.set()
                 elif DROP_AFTER == "replies" and not replying:
                     replying = asyncio.ensure_future(replies())
+                elif DROP_AFTER == "agents" and not replying:
+                    replying = asyncio.ensure_future(agents())
             elif op == 1 and beating:
                 say(f"gateway: connection {n}: heartbeat" + (", unanswered" if n == 1 else ""))
                 if n > 1:
@@ -481,6 +560,18 @@ async def serve(reader, writer):
                 answer(writer, TRACER_ME if headers.get("authorization") == "Bot " + TRACER_TOKEN else ME)
             elif target.startswith("/api/v10/applications/@me"):
                 answer(writer, {"id": ME["id"], "flags": 1 << 19})  # the Message Content intent, limited
+            elif DROP_AFTER == "agents" and method == "PUT" and target == "/api/v10/applications/100/guilds/5/commands":
+                names = ", ".join(c["name"] for c in json.loads(body))
+                say(f"discord: PUT the commands of application 100 in server 5: {names}")
+                answer(writer, json.loads(body))
+                registered.set()
+            elif DROP_AFTER == "agents" and method == "GET" and target == "/api/v10/guilds/5":
+                answer(writer, {"id": "5", "owner_id": "8", "roles": []})
+            elif (
+                DROP_AFTER == "agents" and method == "POST" and target == "/api/v10/interactions/9000/tok-en_1/callback"
+            ):
+                callbacks.put_nowait(json.loads(body))
+                writer.write(b"HTTP/1.1 204 No Content\r\n\r\n")
             elif method == "GET" and target == "/api/v10/channels/6/messages/50":
                 say(f"discord: {method} {target}")
                 answer(writer, LOGGED)

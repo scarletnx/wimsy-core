@@ -217,10 +217,31 @@ report, with no mention too: its words that name no build (`This one's words: "3
 names no build (a `report.jsonl` alone names none), and a build with local changes (`Build 1234abc-dirty has local
 changes, so it is neither main nor a pull request's head`). A person's report says no build, whatever its words.
 
-The agents are kept in the database: a bot's message is taken only from one of them, a webhook's never (anyone with
-its address posts as it), and Tracer's own never. A bot that is no agent is answered nothing, its log line saying
-whose message it was (`message 4001 in channel 22: a bot's (user 503), which is no agent, so nothing is answered or
-kept`). An agent taken off the list is a bot again; the reports it sent stay its runs.
+The agents are kept in the database, and changed on Discord with `/tracer`, no setting and no restart:
+
+| Command | What it does | Who |
+|---|---|---|
+| `/tracer agents add user` | makes the bot or the person an agent | the server's owner, `TRACER_ADMINS`, members with a role of `/tracer roles` |
+| `/tracer agents remove user` | an agent no more | the same |
+| `/tracer agents list` | the agents, each with who added it and when | anyone |
+| `/tracer roles add role` | that role's members add and remove agents in this server | the server's owner and `TRACER_ADMINS` |
+| `/tracer roles remove role` | they do no more | the same |
+| `/tracer roles list` | those roles, each with who set it and when | anyone |
+
+A change is said in the channel, naming who was added or removed and by whom (`<@300> is an agent now, added by
+<@8>`), pinging no one, and in the log (`agents: bot 300 made an agent by 8 in guild 5`); one that changes nothing
+says what is (`is an agent already, added by <@8> on 2026-12-03: nothing changed`), and a remove of one that is none
+names the ones there are. A list, a refusal and a failure are shown to the one who asked alone; a refusal names who
+may (the roles, with who set each). A server's roles count in that server alone; the agents are Tracer's, in every
+server. At each start, `/tracer` is registered in each server its READY names (`commands: /tracer in server 5`, or
+why not: a server Tracer was invited to without the `applications.commands` scope refuses it, [Install](./INSTALL.md#tracer)).
+Discord takes an answer for 3 seconds: a use waits for no report, on a thread of its own with a connection of its own
+to the database.
+
+A bot's message is taken only from an agent, a webhook's never (anyone with its address posts as it), and Tracer's own
+never. A bot that is no agent is answered nothing, its log line saying whose message it was (`message 4001 in channel
+22: a bot's (user 503), which is no agent, so nothing is answered or kept`). An agent taken off the list is a bot
+again; the reports it sent stay its runs.
 
 ### Deleting, and the hourly limit
 
@@ -372,7 +393,7 @@ nothing. Nothing here is applied: a person reads it and decides.
 
 The site does not say who sent a report, but whether an agent did. The database keeps the sender's user id (for the
 deletion, the updates and the hourly limit) and the ids of the messages that lead to a report, nothing else of them,
-and each agent's user id, with who made it one and when; it keeps nothing of
+and each agent's user id and each role of `/tracer roles`, with who added it and when; it keeps nothing of
 messages that do not mention it, but the one a reply asks it to make a report of, and, in the channels of
 `TRACER_AUTO`, a message with a ScarletNX log, which becomes a report ([A log in a help
 channel](#a-log-in-a-help-channel)); of a message there whose files were read and made no report, it keeps only its
