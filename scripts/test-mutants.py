@@ -7,8 +7,9 @@ lets one more in, a condition left out), and which files a report keeps and what
 report.c and issues.c, tests run as test_tracer --files: a zip's screenshots, a picture never read as a log, the
 paths outside a home cut, the limits said with their values; the worker's locale for a zip's names, by the whole
 suite), what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
-worker's answer), and a log sent with no mention in TRACER_AUTO's channels (report.c and channels.c, test_tracer
---auto: what is taken, what is left out, what is said and where). A mutant the tests pass is a rule nothing holds.
+worker's answer), and a log sent with no mention in TRACER_AUTO's channels and the agents' reports (report.c,
+message.c and channels.c, test_tracer --auto: what is taken, what is left out, what is said and where, the build an
+agent's report is a run of). A mutant the tests pass is a rule nothing holds.
 Each runs in a copy of the tree in a temporary folder; the checkout is never written.
 
     python3 scripts/test-mutants.py [--root DIR] [--cc CC]
@@ -368,20 +369,20 @@ AUTO = (
     (
         'a message that mentions Tracer makes a report twice, by its gateway and by ReiWimsy\'s',
         'report.c',
-        '    if (m->bot || !m->guild || m->mentioned) return 0;',
-        '    if (m->bot || !m->guild) return 0;',
+        '    if (!m->guild || m->mentioned) return 0;',
+        '    if (!m->guild) return 0;',
     ),
     (
         'a direct message makes a report with no mention',
         'report.c',
-        '    if (m->bot || !m->guild || m->mentioned) return 0;',
-        '    if (m->bot || m->mentioned) return 0;',
+        '    if (!m->guild || m->mentioned) return 0;',
+        '    if (m->mentioned) return 0;',
     ),
     (
-        'a bot\'s message makes a report with no mention',
+        'a bot that is no agent makes a report',
         'report.c',
-        '    if (m->bot || !m->guild || m->mentioned) return 0;',
-        '    if (!m->guild || m->mentioned) return 0;',
+        '    *drop = m->bot && !agent;',
+        '    *drop = 0;',
     ),
     (
         'screenshots alone are taken with no mention',
@@ -404,8 +405,50 @@ AUTO = (
     (
         'what a mention would be told goes on Discord to someone who asked nothing',
         'report.c',
+        '    if (!*report) return agent ? e : quiet(m, e);',
+        '    if (0) return agent ? e : quiet(m, e);',
+    ),
+    (
+        'an agent is not told why its files made no report',
+        'report.c',
+        '    if (!*report) return agent ? e : quiet(m, e);',
         '    if (!*report) return quiet(m, e);',
-        '    if (0) return quiet(m, e);',
+    ),
+    (
+        'a person the agents\' list names sends a person\'s report',
+        'report.c',
+        '    int agent = st_agent(t->store, m->author) == 1;\n    *drop',
+        '    int agent = m->bot && st_agent(t->store, m->author) == 1;\n    *drop',
+    ),
+    (
+        'a bare number in an agent\'s words is a pull request',
+        'message.c',
+        '        else if (at == s)\n            return 0; /* a bare number is no build */',
+        '        else if (0)\n            return 0; /* a bare number is no build */',
+    ),
+    (
+        'an agent\'s log that names no build is a run of one',
+        'report.c',
+        '    if (!n)\n        return said("An agent\'s report is a run of a build',
+        '    if (0)\n        return said("An agent\'s report is a run of a build',
+    ),
+    (
+        'a build with local changes is an agent\'s run',
+        'report.c',
+        '    if (n < 6 || strcmp(commit + n - 6, "-dirty")) return NULL;',
+        '    if (1) return NULL;',
+    ),
+    (
+        'an agent\'s run of Amberlith is not marked as one',
+        'report.c',
+        '    r.agent = run != NULL;\n    r.pr = run ? run->pr : 0;\n    r.version = rei_strdup(p->version);',
+        '    r.agent = 0;\n    r.pr = run ? run->pr : 0;\n    r.version = rei_strdup(p->version);',
+    ),
+    (
+        'an agent\'s hourly limit is a person\'s',
+        'report.c',
+        'return st_agent(t->store, user) == 1 ? TR_HOURLY_AGENT : TR_HOURLY;',
+        'return TR_HOURLY;',
     ),
     (
         'the reply keeps a mention\'s footer',

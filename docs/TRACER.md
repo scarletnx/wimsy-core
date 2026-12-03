@@ -11,6 +11,7 @@
   * [A log sent without the mention](#a-log-sent-without-the-mention)
   * [A log in a help channel](#a-log-in-a-help-channel)
   * [A run of Amberlith](#a-run-of-amberlith)
+  * [An agent's run of a build](#an-agents-run-of-a-build)
   * [Deleting, and the hourly limit](#deleting-and-the-hourly-limit)
   * [Summarized and named again](#summarized-and-named-again)
 * [Commands](#commands)
@@ -37,7 +38,8 @@ A message that mentions Tracer with a ScarletNX log attached, in a channel `TRAC
 forum post of one), or in any channel and thread it can read with `TRACER_CHANNELS=all`, becomes a report; so does a
 log sent with no mention in a channel of `TRACER_AUTO` ([A log in a help channel](#a-log-in-a-help-channel)). Its
 reply links the report's page, with how the run ended, its signature and build, how old that build is
-([below](#how-old-a-build-is)), and what was not kept.
+([below](#how-old-a-build-is)), and what was not kept. A bot's message is taken only from an agent, whose report is a
+run of a build ([An agent's run of a build](#an-agents-run-of-a-build)); a webhook's never.
 
 ### The worker
 
@@ -154,7 +156,8 @@ log says what that answer would have been, with its values:
 
 A message that mentions Tracer is its own gateway's. Left out, with nothing said: text in a message's body (Tracer
 reads files; a paste too long for one message comes as `message.txt`, above), a message whose files hold no log by
-their names (screenshots alone), a bot's or a webhook's, and a direct message. A reply to one of a
+their names (screenshots alone), a webhook's, a bot's that is no agent's (the log says whose), and a direct message.
+An agent's message there is told why it made no report, as it sent its files for one. A reply to one of a
 report's messages adds to it only with a mention ([Adding to a report](#adding-to-a-report)), so one with no mention is
 left out, the log saying which report. The start's log line says the channels, or that `TRACER_AUTO` is not set.
 
@@ -197,6 +200,28 @@ Amberlith does not write, a report.jsonl's machine. The same run sent again by t
 answered with the first report's link and kept no more. A log whose lines of Amberlith have no run's start, a launch
 that went on after a crash, is kept as the game's log, and the reply says why it is no run.
 
+### An agent's run of a build
+
+An agent, a program that runs ScarletNX's builds and sends their logs (a bot, or a person's account it drives), sends
+reports as anyone does, with a mention or in `TRACER_AUTO`'s channels; each is the run of one build, said first in its
+words: `main`, or `PR #3197` (`#3197`, `PR 3197` and `PR#3197` too) for a pull request's head, any word after it the
+report's note. The commit is its first log's, which must be ScarletNX's log of the run, sent before its `report.jsonl`
+or any other log:
+
+    main, 3 rounds on an RX 9070 XT
+    PR #3197 radv, round 2
+
+The reply, the report's page and its JSON say whose build it is a run of (`An agent's run of: PR #3197 at 8c258f6`;
+`"agent": {"build": "pr", "pr": 3197}`, or `{"build": "main"}`). An agent's message is answered when it makes no
+report, with no mention too: its words that name no build (`This one's words: "3 rounds, main"`), a first log that
+names no build (a `report.jsonl` alone names none), and a build with local changes (`Build 1234abc-dirty has local
+changes, so it is neither main nor a pull request's head`). A person's report says no build, whatever its words.
+
+The agents are kept in the database: a bot's message is taken only from one of them, a webhook's never (anyone with
+its address posts as it), and Tracer's own never. A bot that is no agent is answered nothing, its log line saying
+whose message it was (`message 4001 in channel 22: a bot's (user 503), which is no agent, so nothing is answered or
+kept`). An agent taken off the list is a bot again; the reports it sent stay its runs.
+
 ### Deleting, and the hourly limit
 
 `@Tracer delete 12`, or a reply with `@Tracer delete`, deletes a report, for the person who sent it, the owner and
@@ -204,8 +229,9 @@ administrators (the Administrator permission) of the server it was sent in, and 
 Discord takes back what it sent: the whole report, or what it added to one. A report's number is never another's after
 it is deleted, as replies link to it.
 
-Ten reports and updates an hour from one person at most, counted as they are asked for: one whose files were no log
-counts, and so does one deleted since (its files were downloaded); a message with no file and no note does not.
+Ten reports and updates an hour from one person at most, and a hundred from an agent (a build run on several machines,
+a round each, for main and a pull request), counted as they are asked for: one whose files were no log counts, and so
+does one deleted since (its files were downloaded); a message with no file and no note does not.
 
 A report or an update whose files (their sizes as Discord gives them) would leave the site's file system with less
 free than `TRACER_MIN_FREE` (1024 MiB by default) is refused before anything is downloaded, and counts in no limit:
@@ -230,6 +256,7 @@ Each is a message that mentions Tracer, in a channel it answers in:
 |---|---|---|
 | a log attached, and words | a report, the words its note | anyone, ten reports and updates an hour |
 | the same with no mention, in a channel of `TRACER_AUTO` | a report, its footer saying so; else nothing on Discord ([A log in a help channel](#a-log-in-a-help-channel)) | anyone, within the same ten an hour |
+| either, its words starting with `main` or `PR #3197` | a run of that build ([An agent's run of a build](#an-agents-run-of-a-build)); else why not, on Discord | an agent, a hundred reports and updates an hour |
 | `@Tracer help` | how to send a report | anyone |
 | `@Tracer add 12`, and words; or a reply to one of report 12's messages | adds the message's files and words to report 12 | the one who sent it, the server's owner and administrators, `TRACER_ADMINS` |
 | a reply with no file, to a message with a log | a report of that message | anyone |
@@ -343,8 +370,9 @@ nothing. Nothing here is applied: a person reads it and decides.
 
 ## What it keeps of people
 
-The site does not say who sent a report. The database keeps the sender's user id (for the deletion, the updates and
-the hourly limit) and the ids of the messages that lead to a report, nothing else of them; it keeps nothing of
+The site does not say who sent a report, but whether an agent did. The database keeps the sender's user id (for the
+deletion, the updates and the hourly limit) and the ids of the messages that lead to a report, nothing else of them,
+and each agent's user id, with who made it one and when; it keeps nothing of
 messages that do not mention it, but the one a reply asks it to make a report of, and, in the channels of
 `TRACER_AUTO`, a message with a ScarletNX log, which becomes a report ([A log in a help
 channel](#a-log-in-a-help-channel)); of a message there whose files were read and made no report, it keeps only its
@@ -366,7 +394,7 @@ Static files, drawn again where a report changes them, and all of them at each s
 | `index.html` | each game, its latest outcome, its reports' count; a search and a filter by outcome |
 | `all.html` | every report, the newest first |
 | `g/<key>.html` | a game's reports: `<key>` its title ID, or `n-` and its name's letters for a game known by name |
-| `r/<id>/` | a report: its facts (its issue as GitHub said it last, and its fix; the other reports of its failure), its screenshots (each shown small, and opened whole by a click), and each log with its summary, to read or download (a log sent in a `.zip` or a `.gz` is kept as its text and downloads as one: `logs.zip` as `logs.log`, `game.log.gz` as `game.log`); a run of edenprobe's has its counts and each case that did not pass |
+| `r/<id>/` | a report: its facts (its issue as GitHub said it last, and its fix; the other reports of its failure; an agent's, the build it is a run of), its screenshots (each shown small, and opened whole by a click), and each log with its summary, to read or download (a log sent in a `.zip` or a `.gz` is kept as its text and downloads as one: `logs.zip` as `logs.log`, `game.log.gz` as `game.log`); a run of edenprobe's has its counts and each case that did not pass |
 | `probe/index.html` | the runs of Amberlith: the machines (an emulator, a driver and its version, a system), each case that fails somewhere with its results on each machine, each suite's, and each run |
 | `probe/c/<key>.html` | a case of Amberlith: `<key>` 16 hex digits of its suite and name; its results on each machine, what the rules say of it, and its newest 200 failures and skips with their detail |
 | `probe/d/<driver>.html` | a driver, by the ban table's name (`radv`, `nvidia`; `unknown` for the console's reports): its machines, the cases that fail on it, its ban candidates, its runs |

@@ -14,6 +14,7 @@
 #define TR_VIDEO_MAX ((size_t)100 << 20) /* a video's */
 #define TR_NOTE      200                /* the bytes kept of what the message said */
 #define TR_HOURLY    10                 /* the reports one person sends in an hour */
+#define TR_HOURLY_AGENT 100 /* an agent's: one round of a run on each machine, for main and a PR, is many */
 #define TR_ROLES     256                /* the roles of a member that a message names, at most */
 #define TR_KEY       72                 /* a game's key: its title ID, or n- and its name's letters and digits */
 #define TR_SAME      5                  /* the other reports of a failure a report's reply and page name, at most */

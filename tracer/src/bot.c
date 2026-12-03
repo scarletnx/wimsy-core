@@ -5,7 +5,8 @@
 A report is deleted by the person who sent it, by the guild's owner and administrators, and by TRACER_ADMINS.
 
 Concord's gateway brings the events, read here from their JSON, never decoded by Concord. A message that mentions the
-bot in a channel it answers in, and each message deleted, wait for the thread that handles them, one at a time: a
+bot in a channel it answers in (a person's, or a bot's: the thread answers a bot only when the database lists it as an
+agent), and each message deleted, wait for the thread that handles them, one at a time: a
 report's files are downloaded and read by a worker (worker.h, the program run again as "PROGRAM --report", without
 the tokens), and the database is that thread's alone. The bot asks for no privileged intent: Discord sends the text
 and the attachments of a message that mentions it */
@@ -388,8 +389,9 @@ static void ready(const char* json, size_t size) {
         started = 1;
     }
 }
-/* the gateway's thread: a message that mentions the bot in a server waits for the thread, the others are dropped here;
-   each deletion waits, the thread knows which made a report */
+/* the gateway's thread: a message that mentions the bot in a server waits for the thread (a bot's too: the thread,
+   which alone holds the database, knows its agents), the others are dropped here; each deletion waits, the thread knows
+   which made a report */
 static enum discord_event_scheduler scheduler(struct discord* client, const char data[], size_t size,
                                               enum discord_gateway_events event) {
     (void)client;

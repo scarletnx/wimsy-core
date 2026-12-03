@@ -80,12 +80,18 @@ temporary folder:
   that says nothing on Discord, its log line checked word for word (a file that is no log, two such files, a log naming
   no game and one its words name, files not read, the disk's floor, the hourly limit shared with the mentions, a reply
   to a report's message, its answer's or an answer not kept), what never waits for one (screenshots alone, a mention, a
-  direct message, a bot's; `message.txt` and plain text taken), and `TRACER_AUTO` read against `TRACER_CHANNELS`;
+  direct message; `message.txt` and plain text taken), and `TRACER_AUTO` read against `TRACER_CHANNELS`;
   a Share Log zip's screenshots kept beside its log
   (by their names, a PPM as a PNG, their metadata out, a broken one and a Mac's fork named or left), twelve of them
   past the room of eight, an update with no room left, a picture attached as a log taken as a screenshot, a zip that
   brings screenshots to a report full of logs, one too large said with its size, one whose bytes fail the zip's check;
   the issue's screenshots as the site's pictures;
+- the agents: the list (each once, who added it and when, taken off), a bot that is no agent answered nothing and said
+  in the log, an agent's bot and an agent's person with a mention and without, the build its words name first (main,
+  a pull request in each spelling, and what names none) on the reply, the page and the JSON, a person's words that
+  name a build marking nothing, each refusal said to the agent (no build in its words, a first log that names none, a
+  `report.jsonl` first, a `-dirty` build), an agent's run of Amberlith, an agent taken off the list, and an agent's
+  hourly limit of a hundred;
 - a database of the first schema upgraded, a deleted message, a report's number never reused, the hourly limit, the
   site's disk kept free (a report and an update refused under `TRACER_MIN_FREE` before any download, with the MiB
   said, one that fits taken, a disk that cannot be read, no floor), the JSON with no Discord id, the channels it

@@ -714,6 +714,22 @@ static cJSON* unread(Taken* k) {
     return said("Your files could not be read, so nothing was kept: try again later, please.");
 }
 
+/* the build an agent's report r is a run of, "main at 705f4ac" or "PR #3197 at 8c258f6"; owned */
+static char* agent_build(const StReport* r) {
+    const char* commit = r->commit ? r->commit : "a commit not named";
+    return r->pr ? rei_format("PR #%ld at %s", r->pr, commit) : rei_format("main at %s", commit);
+}
+/* the field that says an agent's report r is a run of its build, after e's others */
+static void agent_said(cJSON* e, const StReport* r) {
+    char *build, *clean;
+    if (!r->agent) return;
+    build = agent_build(r);
+    clean = plain(build, 200);
+    add_field(e, "An agent's run of", clean);
+    free(clean);
+    free(build);
+}
+
 static cJSON* made(Tracer* t, const StReport* r, const Taken* k) {
     char *title = on_switch(r->console) ? rei_format("Report #%ld: %s", r->id, r->title)
                                         : rei_format("Report #%ld: %s (%s)", r->id, r->title, r->console),
@@ -744,6 +760,7 @@ static cJSON* made(Tracer* t, const StReport* r, const Taken* k) {
         free(clean);
         free(build);
     }
+    agent_said(e, r);
     files = kept(k, "");
     add_field(e, "Kept", files);
     if (k->skipped.len) {
@@ -804,16 +821,18 @@ static char* better_name(Tracer* t, const char* key, const char* title_id, const
     return known;
 }
 
-/* the answer when m's author asked for TR_HOURLY reports and updates in the last hour, or NULL with this one counted:
+/* the most reports and updates user sends in an hour: TR_HOURLY_AGENT for an agent, TR_HOURLY for a person */
+static int hourly(Tracer* t, u64 user) { return st_agent(t->store, user) == 1 ? TR_HOURLY_AGENT : TR_HOURLY; }
+/* the answer when m's author asked for hourly()'s reports and updates in the last hour, or NULL with this one counted:
    each ask whose files are downloaded counts, kept, refused or deleted since */
 static cJSON* limited(Tracer* t, const TrMessage* m) {
     char* text;
     cJSON* e;
-    switch (st_ask(t->store, m->author, rei_now(), rei_now() - 3600, TR_HOURLY)) {
+    int max = hourly(t, m->author);
+    switch (st_ask(t->store, m->author, rei_now(), rei_now() - 3600, max)) {
         case 0: return NULL;
         case 1:
-            text =
-                rei_format("You sent %d reports and updates in the last hour: send this one later, please.", TR_HOURLY);
+            text = rei_format("You sent %d reports and updates in the last hour: send this one later, please.", max);
             break;
         default: text = rei_strdup("The report could not be kept: try again later, please."); break;
     }
@@ -931,6 +950,7 @@ static cJSON* probe_made(Tracer* t, const StReport* r, const Taken* k) {
         add_field(e, "Build", build);
         free(build);
     }
+    agent_said(e, r);
     files = kept(k, "");
     add_field(e, "Kept", files);
     if (p->cut_cases || p->cut_notes) {
@@ -962,9 +982,36 @@ static cJSON* probe_made(Tracer* t, const StReport* r, const Taken* k) {
     return e;
 }
 
+/* an agent's report: the build its words named (tr_build_of), main's (pr 0) or a pull request's head */
+typedef struct {
+    long pr;
+} AgentRun;
+
+/* why an agent's report of k's files is no run of a build: its first log names no commit, or one with local changes;
+   NULL when it names a published one */
+static cJSON* unbuilt(const Taken* k) {
+    const char* commit = jstr(k->first, "commit");
+    size_t n = commit ? strlen(commit) : 0;
+    char *cut, *text;
+    cJSON* e;
+    if (!n)
+        return said("An agent's report is a run of a build, and its first log names no build: send ScarletNX's log of "
+                    "the run first, then its report.jsonl or other logs.");
+    if (n < 6 || strcmp(commit + n - 6, "-dirty")) return NULL;
+    cut = plain(commit, 80);
+    text = rei_format("Build %s has local changes, so it is neither main nor a pull request's head: an agent's report "
+                      "is a run of a published commit.",
+                      cut);
+    e = said(text);
+    free(text);
+    free(cut);
+    return e;
+}
+
 /* the report of k's files, whose first log holds a run of edenprobe, sent as m: kept under PROBE_KEY with the run, or
-   the link of the report m's author sent of the same run before */
-static cJSON* probed(Tracer* t, const TrMessage* m, Taken* k, const char* note, long* report) {
+   the link of the report m's author sent of the same run before. run is the build an agent's report is of, NULL for a
+   person's */
+static cJSON* probed(Tracer* t, const TrMessage* m, Taken* k, const char* note, long* report, const AgentRun* run) {
     const Probe* p = &k->probe;
     char digest[17], *text;
     long seen;
@@ -993,6 +1040,8 @@ static cJSON* probed(Tracer* t, const TrMessage* m, Taken* k, const char* note, 
     r.message = m->id;
     r.poster = m->author;
     r.note = *note ? rei_strdup(note) : NULL;
+    r.agent = run != NULL;
+    r.pr = run ? run->pr : 0;
     r.version = rei_strdup(p->version);
     if (scarletnx) { /* the log summary's facts of ScarletNX's own log, as any report's */
         r.build = dup_of(k->first, "build");
@@ -1030,8 +1079,9 @@ static cJSON* probed(Tracer* t, const TrMessage* m, Taken* k, const char* note, 
 }
 
 /* the report of m's files, which asker asked for: m itself, or the message asker replied to (its author the one who
-   sent the report). The hourly limit counts asker */
-static cJSON* reported(Tracer* t, const TrMessage* asker, const TrMessage* m, const char* note, long* report) {
+   sent the report). The hourly limit counts asker. run is the build an agent's report is of, NULL for a person's */
+static cJSON* reported(Tracer* t, const TrMessage* asker, const TrMessage* m, const char* note, long* report,
+                       const AgentRun* run) {
     Taken k;
     StReport r;
     cJSON* e;
@@ -1053,7 +1103,11 @@ static cJSON* reported(Tracer* t, const TrMessage* asker, const TrMessage* m, co
         tr_taken_free(&k);
         return e;
     }
-    if (k.probed) return probed(t, m, &k, note, report);
+    if (run && (e = unbuilt(&k))) {
+        tr_taken_free(&k);
+        return e;
+    }
+    if (k.probed) return probed(t, m, &k, note, report, run);
     memset(&r, 0, sizeof r);
     if (tr_game(k.first, note, &r.key, &r.title, &r.title_id, &r.named)) {
         tr_taken_free(&k);
@@ -1080,6 +1134,8 @@ static cJSON* reported(Tracer* t, const TrMessage* asker, const TrMessage* m, co
     r.message = m->id;
     r.poster = m->author;
     r.note = *note ? rei_strdup(note) : NULL;
+    r.agent = run != NULL;
+    r.pr = run ? run->pr : 0;
     r.version = dup_of(k.first, "game_version");
     r.build = dup_of(k.first, "build");
     r.commit = dup_of(k.first, "commit");
@@ -1344,7 +1400,7 @@ static cJSON* from_reply(Tracer* t, const TrMessage* m, const char* note, long* 
     of.guild = m->guild;
     of.channel = m->channel;
     words = tr_words(of.content);
-    e = reported(t, m, &of, *words ? words : note, report);
+    e = reported(t, m, &of, *words ? words : note, report, NULL);
     if (*report && st_link(t->store, m->id, *report))
         rei_log("report #%ld: reply %llu not linked to it", *report, (unsigned long long)m->id);
     free(words);
@@ -1424,11 +1480,50 @@ static cJSON* linked(Tracer* t, const TrMessage* m, long id, long issue, int unl
     return e;
 }
 
+/* m, an agent's message, made a report: its words (words) say the build first, and the rest is its note */
+static cJSON* agent_reported(Tracer* t, const TrMessage* m, const char* words, long* report) {
+    AgentRun run;
+    char *rest, *cut, *text;
+    cJSON* e;
+    if (st_by_message(t->store, m->id)) return NULL; /* the gateway's event again, after a resume */
+    if (tr_build_of(words, &run.pr, &rest)) {
+        e = reported(t, m, m, rest, report, &run);
+        free(rest);
+        return e;
+    }
+    cut = plain(words, 200);
+    text = *cut ? rei_format("An agent's report says its build first: `main`, or `PR #N` for a pull request's head, "
+                             "then any words. This one's words: \"%s\"",
+                             cut)
+                : rei_strdup("An agent's report says its build first: `main`, or `PR #N` for a pull request's head, "
+                             "then any words. This one has no words.");
+    rei_log("message %llu in channel %llu, an agent's: no report, as its words name no build",
+            (unsigned long long)m->id, (unsigned long long)m->channel);
+    e = said(text);
+    free(text);
+    free(cut);
+    return e;
+}
+
+/* whether m's author is an agent (st_agent); a bot that is none is said in the log, and answered nothing */
+static int agent_of(Tracer* t, const TrMessage* m, int* drop) {
+    int agent = st_agent(t->store, m->author) == 1;
+    *drop = m->bot && !agent;
+    if (*drop)
+        rei_log("message %llu in channel %llu: a bot's (user %llu), which is no agent, so nothing is answered or kept",
+                (unsigned long long)m->id, (unsigned long long)m->channel, (unsigned long long)m->author);
+    return agent;
+}
+
 cJSON* tr_answer(Tracer* t, const TrMessage* m, long* report) {
     char* note;
     long number, target, issue;
     cJSON* e = NULL;
-    TrVerb verb = tr_link(m->content, &number, &issue);
+    int drop, agent = agent_of(t, m, &drop);
+    TrVerb verb;
+    *report = 0;
+    if (drop) return NULL;
+    verb = tr_link(m->content, &number, &issue);
     if (verb != TR_REPORT) { /* link or unlink: the report named, else the one the message replies to */
         target = number ? number : m->reply_to ? st_report_of(t->store, m->reply_to) : m->reply_report;
         *report = 0;
@@ -1460,7 +1555,7 @@ cJSON* tr_answer(Tracer* t, const TrMessage* m, long* report) {
             else if (m->reply_to && !m->nfiles && t->message)
                 e = from_reply(t, m, note, report);
             else
-                e = reported(t, m, m, note, report);
+                e = agent ? agent_reported(t, m, note, report) : reported(t, m, m, note, report, NULL);
             break;
     }
     free(note);
@@ -1469,7 +1564,7 @@ cJSON* tr_answer(Tracer* t, const TrMessage* m, long* report) {
 
 int tr_auto_wanted(const TrMessage* m) {
     int i;
-    if (m->bot || !m->guild || m->mentioned) return 0;
+    if (!m->guild || m->mentioned) return 0;
     for (i = 0; i < m->nfiles; ++i)
         if (tr_kind(m->files[i].name, m->files[i].type) == TR_LOG) return 1;
     return 0;
@@ -1498,8 +1593,11 @@ cJSON* tr_auto(Tracer* t, const TrMessage* m, long* report) {
     char* note;
     cJSON* e;
     long to;
+    int drop, agent;
     *report = 0;
     if (!tr_auto_wanted(m)) return NULL;
+    agent = agent_of(t, m, &drop);
+    if (drop) return NULL;
     to = m->reply_to ? st_report_of(t->store, m->reply_to) : 0;
     if (to || m->reply_report) {
         rei_log("message %llu in channel %llu, with no mention: no report, as it replies to a message of report #%ld, "
@@ -1508,10 +1606,11 @@ cJSON* tr_auto(Tracer* t, const TrMessage* m, long* report) {
         return NULL;
     }
     note = tr_words(m->content);
-    e = reported(t, m, m, note, report);
+    e = agent ? agent_reported(t, m, note, report) : reported(t, m, m, note, report, NULL);
     free(note);
     if (!e) return NULL; /* the gateway's event again, after a resume */
-    if (!*report) return quiet(m, e);
+    /* an agent sent its files for a report: it is told why there is none */
+    if (!*report) return agent ? e : quiet(m, e);
     {
         char* how = rei_format("Made from your log with no mention. Deleting your message deletes it, as @Tracer "
                                "delete %ld does",

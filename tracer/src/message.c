@@ -16,8 +16,9 @@ static u64 id_of(const cJSON* o, const char* key) {
     return *end ? 0 : v;
 }
 
-/* the message in json into *m, people's and bots' alike (m->bot): 1, or 0 with nothing owned for no message */
-static int parsed(const char* json, size_t len, u64 self, TrMessage* m) {
+/* the message in json into *m, people's and bots' alike (m->bot), *webhook 1 for a webhook's: 1, or 0 with nothing
+   owned for no message */
+static int parsed(const char* json, size_t len, u64 self, TrMessage* m, int* webhook) {
     cJSON* d = cJSON_ParseWithLength(json, len);
     const cJSON *author = cJSON_GetObjectItemCaseSensitive(d, "author"), *each;
     const char* content = jstr(d, "content");
@@ -40,7 +41,8 @@ static int parsed(const char* json, size_t len, u64 self, TrMessage* m) {
             m->reply_report = v;
     }
     ok = cJSON_IsObject(author) && m->id && m->channel && m->author;
-    m->bot = jbool(author, "bot") || jstr(d, "webhook_id");
+    *webhook = jstr(d, "webhook_id") != NULL;
+    m->bot = jbool(author, "bot") || *webhook;
     if (!ok) {
         memset(m, 0, sizeof *m);
         cJSON_Delete(d);
@@ -69,13 +71,17 @@ static int parsed(const char* json, size_t len, u64 self, TrMessage* m) {
 }
 
 int tr_message(const char* json, size_t len, u64 self, TrMessage* m) {
-    if (!parsed(json, len, self, m)) return 0;
-    if (!m->bot) return 1;
+    int webhook;
+    if (!parsed(json, len, self, m, &webhook)) return 0;
+    if (!webhook && !(self && m->author == self)) return 1;
     tr_message_free(m);
     return 0;
 }
 
-int tr_message_of(const char* json, size_t len, TrMessage* m) { return parsed(json, len, 0, m); }
+int tr_message_of(const char* json, size_t len, TrMessage* m) {
+    int webhook;
+    return parsed(json, len, 0, m, &webhook);
+}
 
 void tr_message_free(TrMessage* m) {
     int i;
@@ -193,6 +199,41 @@ static long number_at(const char** at) {
     if (v <= 0 || (*end && *end != ' ')) return 0;
     *at = end + (*end == ' ');
     return v;
+}
+
+/* the length of word at s, matched without case, when a space, ",", ":", ";", "." or the end follows it; else 0 */
+static size_t word_at(const char* s, const char* word) {
+    size_t n = strlen(word);
+    return !strncasecmp(s, word, n) && (!s[n] || strchr(" ,:;.", s[n])) ? n : 0;
+}
+
+int tr_build_of(const char* words, long* pr, char** rest) {
+    const char* s = words ? words : "";
+    size_t n;
+    *pr = 0;
+    *rest = NULL;
+    if ((n = word_at(s, "main")))
+        s += n;
+    else {
+        const char *at = s, *digits;
+        char* end;
+        long v;
+        if (!strncasecmp(at, "pr", 2) && (at[2] == ' ' || at[2] == '#')) at += 2 + (at[2] == ' ');
+        if (*at == '#')
+            ++at;
+        else if (at == s)
+            return 0; /* a bare number is no build */
+        digits = at;
+        while (isdigit((unsigned char)*at)) ++at;
+        if (at == digits || at - digits > 9 || (*at && !strchr(" ,:;.", *at))) return 0;
+        v = strtol(digits, &end, 10);
+        if (v <= 0) return 0;
+        *pr = v;
+        s = at;
+    }
+    while (*s && strchr(" ,:;.", *s)) ++s;
+    *rest = rei_strdup(s);
+    return 1;
 }
 
 TrVerb tr_link(const char* content, long* report, long* issue) {

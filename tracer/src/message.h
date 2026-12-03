@@ -20,14 +20,15 @@ typedef struct {
     u64 reply_channel, reply_guild; /* where that message is, as the reply's reference says (0 when it does not) */
     long reply_report;              /* the report that message's embed links (r/<id>/), when the bot wrote it; 0 else */
     int mentioned;                  /* the message mentions self */
-    int bot;                        /* a bot or a webhook sent it (tr_message_of's; tr_message takes no such message) */
+    int bot;                        /* a bot or a webhook sent it (tr_message takes no webhook's message) */
     char* content;                  /* owned; "" for a message of files alone */
     TrAttachment files[TR_FILES];
     int nfiles;
 } TrMessage;
 
-/* MESSAGE_CREATE's message, *m filled and 1 when a person wrote it; 0, nothing owned, for a bot's or a webhook's, and
-   for one that is no JSON object with an author, an id and a channel id */
+/* MESSAGE_CREATE's message, *m filled and 1 when a person or a bot wrote it (m->bot: whether a bot's is taken is the
+   agents' list's to say, report.h); 0, nothing owned, for a webhook's (anyone with its address posts as it), for one
+   of self's own, and for one that is no JSON object with an author, an id and a channel id */
 int tr_message(const char* json, size_t len, u64 self, TrMessage* m);
 /* a message as Discord's REST API gives it (GET channels/C/messages/ID: no guild id, no member), *m filled and 1, its
    bot set for a bot's or a webhook's; 0, nothing owned, for one that is no JSON object with an author, an id and a
@@ -60,4 +61,8 @@ TrVerb tr_command(const char* content, char** note, long* number);
 TrVerb tr_link(const char* content, long* report, long* issue);
 /* content's words, its mentions left out, on one line and cut to TR_NOTE bytes, as a report's note; owned */
 char* tr_words(const char* content);
+/* the build an agent's words (tr_words') say first: "main" (*pr 0), or a pull request's head, "PR #N", "PR N", "PR#N"
+   or "#N" (*pr N), any of them without case and followed by the end, a space, ",", ":", ";" or "."; then *rest (owned)
+   the words after it, a report's note. 1, or 0 with nothing owned when the words start with none */
+int tr_build_of(const char* words, long* pr, char** rest);
 #endif

@@ -252,9 +252,21 @@ static void test_message(void) {
     tr_message_free(&m);
     CHECK(tr_message(mention, strlen(mention), 98, &m) && !m.mentioned);
     tr_message_free(&m);
-    CHECK(!tr_message("{\"id\":\"1\",\"channel_id\":\"2\",\"author\":{\"id\":\"3\",\"bot\":true}}", 60, 99, &m));
-    CHECK(
-        !tr_message("{\"id\":\"1\",\"channel_id\":\"2\",\"webhook_id\":\"5\",\"author\":{\"id\":\"3\"}}", 64, 99, &m));
+    { /* a bot's: taken, said (whether it is answered is the agents' list's), but the bot's own; a webhook's never */
+        const char
+            *bot = "{\"id\":\"1\",\"channel_id\":\"2\",\"author\":{\"id\":\"3\",\"bot\":true}}",
+            *own = "{\"id\":\"1\",\"channel_id\":\"2\",\"author\":{\"id\":\"99\",\"bot\":true}}",
+            *hook = "{\"id\":\"1\",\"channel_id\":\"2\",\"webhook_id\":\"5\",\"author\":{\"id\":\"3\"}}",
+            *bot_hook =
+                "{\"id\":\"1\",\"channel_id\":\"2\",\"webhook_id\":\"5\",\"author\":{\"id\":\"3\",\"bot\":true}}";
+        CHECK(tr_message(bot, strlen(bot), 99, &m) && m.bot && m.author == 3);
+        tr_message_free(&m);
+        CHECK(!tr_message(own, strlen(own), 99, &m));
+        CHECK(tr_message(own, strlen(own), 0, &m) && m.bot); /* ReiWimsy's gateway, which does not know Tracer's user */
+        tr_message_free(&m);
+        CHECK(!tr_message(hook, strlen(hook), 99, &m));
+        CHECK(!tr_message(bot_hook, strlen(bot_hook), 99, &m));
+    }
     CHECK(!tr_message("not json", 8, 99, &m));
     { /* a message as the REST API gives it: a bot's too, said */
         const char* got =
@@ -312,6 +324,43 @@ static void test_command(void) {
     tr_command(longer, &note, &n);
     CHECK(strlen(note) == TR_NOTE - 1);
     free(note);
+}
+
+/* the build an agent's words say first, and the note after it */
+static void build_is(const char* words, long pr, const char* rest) {
+    long got = -1;
+    char* after;
+    int ok = tr_build_of(words, &got, &after);
+    CHECK(ok && got == pr);
+    if (!ok) fprintf(stderr, "  \"%s\" names no build\n", words);
+    SAME(after, rest);
+    free(after);
+}
+static void test_build_of(void) {
+    static const char* const none[] = {
+        "",       "mainline", "maine 3",        "3197",   "PR",         "PR #",   "#",     "#0",
+        "PR #-3", "#3197x",   "PR #1234567890", "pr3197", "a main run", "# 3197", "PRs #3"};
+    size_t i;
+    build_is("main", 0, "");
+    build_is("MAIN, 3 rounds on devola", 0, "3 rounds on devola");
+    build_is("main: radv", 0, "radv");
+    build_is("main.", 0, "");
+    build_is("#3197", 3197, "");
+    build_is("PR #3197 RX 9070 XT", 3197, "RX 9070 XT");
+    build_is("pr 3197; round 2", 3197, "round 2");
+    build_is("Pr#12:x", 12, "x");
+    build_is("PR #123456789", 123456789, "");
+    for (i = 0; i < sizeof none / sizeof *none; ++i) {
+        long pr = -1;
+        char* rest = (char*)1;
+        CHECK(!tr_build_of(none[i], &pr, &rest) && pr == 0 && !rest);
+        if (rest) fprintf(stderr, "  \"%s\" named a build\n", none[i]);
+    }
+    {
+        long pr;
+        char* rest;
+        CHECK(!tr_build_of(NULL, &pr, &rest) && !rest);
+    }
 }
 
 static void test_kind_and_text(void) {
@@ -1532,6 +1581,15 @@ static void test_upgrade(void) {
         CHECK(st_take_back(s, 7778, &files, &nfiles) == 1 && nfiles == 0);
         st_files_free(files, nfiles);
         CHECK(st_take_back(s, 7777, &files, &nfiles) == 0); /* the report's own message is not an update */
+        { /* a report from before the agents is a person's, and the list starts empty */
+            StReport r;
+            StAgent* agents;
+            int n;
+            CHECK(st_get(s, 1, &r, NULL, NULL) == 1 && !r.agent && !r.pr);
+            st_report_free(&r);
+            CHECK(st_agents(s, &agents, &n) == 0 && n == 0 && !agents);
+            CHECK(st_agent(s, 3) == 0);
+        }
         st_close(s);
         s = st_open(path); /* opened again: nothing left to upgrade */
         CHECK(s != NULL);
@@ -2335,8 +2393,8 @@ static void test_auto(void) {
     free(said);
     tr_message_free(&m);
 
-    /* what never waits for a report: no file read as a log, a mention (Tracer's own gateway has it), a direct message,
-       a bot's; nothing downloaded, nothing counted, nothing in the log */
+    /* what never makes a report: no file read as a log, a mention (Tracer's own gateway has it), a direct message,
+       a bot that is no agent's; nothing downloaded, nothing counted, nothing in the log but the bot's line */
     downloads = 0;
     m = unmentioned(3004, 151, "");
     attach(&m, "shot.png", "https://cdn.discordapp.com/30/shot.png", 8);
@@ -2353,8 +2411,10 @@ static void test_auto(void) {
     CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
     free(said);
     m.guild = 33;
-    m.bot = 1;
-    CHECK(!tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    m.bot = 1; /* a bot that is no agent: taken off ReiWimsy's gateway, left out here, said in the log alone */
+    CHECK(tr_auto_wanted(&m) && !auto_answer(&m, &report, &said) && !report);
+    SAME(said, "tracer: message 3005 in channel 22: a bot's (user 151), which is no agent, so nothing is answered or "
+               "kept\n");
     free(said);
     tr_message_free(&m);
     m = unmentioned(3006, 151, "");
@@ -5300,6 +5360,232 @@ static void test_rules(void) {
     }
 }
 
+/* the reports of agents (store.h's agents): a run of a build, main's or a pull request's head, that its words name
+   first; a bot's message only when it is an agent's */
+static char* agent_page(long id, const char* form) {
+    char *rel = rei_format(form, id), *text = page(rel);
+    free(rel);
+    return text;
+}
+static void test_agents(void) {
+    static const char unbuilt[] = "[   0.00] ScarletNX - Some Game\n[   0.30] game: 0100aaaabbbb0000, version 1.2.3\n";
+    static const char dirty[] = "[   0.00] ScarletNX - Some Game\n"
+                                "[   0.00] build: ScarletNX dravee/x 1234abc-dirty (clang 23.1.3, Linux x86_64)\n"
+                                "[   0.30] game: 0100aaaabbbb0000, version 1.2.3\n";
+    TrMessage m;
+    cJSON* e;
+    char *t, *said, *p, *want;
+    long report, made, run;
+    StReport r;
+    StAgent* agents;
+    int n, i;
+    serve("https://cdn.discordapp.com/40/game.log", LOG, strlen(LOG));
+    serve("https://cdn.discordapp.com/40/unbuilt.log", unbuilt, strlen(unbuilt));
+    serve("https://cdn.discordapp.com/40/dirty.log", dirty, strlen(dirty));
+    serve("https://cdn.discordapp.com/40/probe.log", PROBE_LOG, strlen(PROBE_LOG));
+    serve("https://cdn.discordapp.com/40/report.jsonl", PROBE_JSONL, strlen(PROBE_JSONL));
+    serve("https://cdn.discordapp.com/40/notes.txt", "just some notes\n", 16);
+    now_is += 3601; /* a new hour for the limits */
+
+    /* the list: each agent once, with who added it and when; removed once */
+    CHECK(st_agent(tracer.store, 501) == 0);
+    CHECK(st_agent_add(tracer.store, 501, now_is, 464) == 1);
+    CHECK(st_agent_add(tracer.store, 501, now_is + 5, 465) == 0); /* one already: kept as it was */
+    CHECK(st_agent_add(tracer.store, 502, now_is + 1, 464) == 1);
+    CHECK(st_agents(tracer.store, &agents, &n) == 0 && n == 2);
+    CHECK(n == 2 && agents[0].user == 501 && agents[0].by == 464 && agents[0].added == now_is && agents[1].user == 502);
+    free(agents);
+    CHECK(st_agent(tracer.store, 501) == 1);
+    CHECK(st_agent_remove(tracer.store, 502) == 1 && st_agent_remove(tracer.store, 502) == 0);
+    CHECK(st_agent(tracer.store, 502) == 0);
+
+    /* a bot that is no agent, with a mention: nothing answered, downloaded or counted; the log says whose */
+    downloads = 0;
+    m = message(4001, 503, "<@99> main");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    log_catch();
+    e = respond(&m);
+    said = log_caught();
+    CHECK(!e && downloads == 0 && asks_of(503) == 0 && !st_by_message(tracer.store, 4001));
+    SAME(said, "tracer: message 4001 in channel 22: a bot's (user 503), which is no agent, so nothing is answered or "
+               "kept\n");
+    free(said);
+    tr_message_free(&m);
+
+    /* an agent's bot, with a mention: a run of main at its log's commit, the words after the build its note */
+    m = message(4002, 501, "<@99> main, 3 rounds on devola");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    t = answer_text(respond(&m));
+    made = st_by_message(tracer.store, 4002);
+    CHECK(made > 0);
+    HAS(t, "\"name\":\"An agent's run of\",\"value\":\"main at 1234abc\"");
+    HAS(t, ": Some Game\"");
+    free(t);
+    CHECK(st_get(tracer.store, made, &r, NULL, NULL) == 1 && r.agent == 1 && r.pr == 0 && r.poster == 501);
+    SAME(r.note, "3 rounds on devola");
+    SAME(r.commit, "1234abc");
+    st_report_free(&r);
+    p = agent_page(made, "r/%ld/index.html");
+    HAS(p, "<dt>An agent's run of</dt><dd>main at <a href=\"https://github.com/scarletnx/ScarletNX/commit/1234abc\">"
+           "1234abc</a></dd>");
+    free(p);
+    p = agent_page(made, "api/r/%ld.json");
+    HAS(p, "\"agent\":{\"build\":\"main\"}");
+    free(p);
+    tr_message_free(&m);
+
+    /* a person the list names (an agent may drive a person's account), with no mention: a run of a pull request's
+       head, its footer as any report's with no mention */
+    m = unmentioned(4003, 501, "PR #3197 RX 9070 XT <@&5>");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    t = answer_text(auto_answer(&m, &report, &said));
+    free(said);
+    CHECK(report > 0 && report == st_by_message(tracer.store, 4003));
+    HAS(t, "\"name\":\"An agent's run of\",\"value\":\"PR #3197 at 1234abc\"");
+    HAS(t, "Made from your log with no mention");
+    free(t);
+    CHECK(st_get(tracer.store, report, &r, NULL, NULL) == 1 && r.agent == 1 && r.pr == 3197);
+    SAME(r.note, "RX 9070 XT");
+    st_report_free(&r);
+    p = agent_page(report, "r/%ld/index.html");
+    HAS(p, "<dt>An agent's run of</dt><dd><a href=\"https://github.com/scarletnx/ScarletNX/pull/3197\">PR #3197</a> at "
+           "<a href=\"https://github.com/scarletnx/ScarletNX/commit/1234abc\">1234abc</a></dd>");
+    free(p);
+    p = agent_page(report, "api/r/%ld.json");
+    HAS(p, "\"agent\":{\"build\":\"pr\",\"pr\":3197}");
+    free(p);
+    tr_message_free(&m);
+
+    /* a person's report says no build of an agent's, whatever its words */
+    m = message(4010, 504, "<@99> main");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    t = answer_text(respond(&m));
+    LACKS(t, "An agent's run");
+    free(t);
+    made = st_by_message(tracer.store, 4010);
+    CHECK(st_get(tracer.store, made, &r, NULL, NULL) == 1 && !r.agent && !r.pr);
+    SAME(r.note, "main");
+    st_report_free(&r);
+    p = agent_page(made, "r/%ld/index.html");
+    LACKS(p, "An agent's run");
+    free(p);
+    p = agent_page(made, "api/r/%ld.json");
+    LACKS(p, "\"agent\"");
+    free(p);
+    tr_message_free(&m);
+
+    /* an agent's message is told why it made no report, with no mention too: no build first in its words, nothing
+       downloaded; a log that names no build; a build with local changes; a report.jsonl first, which names none */
+    downloads = 0;
+    m = unmentioned(4004, 501, "3 rounds, main");
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    t = answer_text(auto_answer(&m, &report, &said));
+    CHECK(!report && downloads == 0 && !st_by_message(tracer.store, 4004));
+    HAS(t, "An agent's report says its build first: `main`, or `PR #N` for a pull request's head, then any words. "
+           "This one's words: \\\"3 rounds, main\\\"");
+    free(t);
+    HAS(said, "tracer: message 4004 in channel 22, an agent's: no report, as its words name no build\n");
+    free(said);
+    tr_message_free(&m);
+    m = message(4005, 501, "<@99>");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    t = answer_text(respond(&m));
+    HAS(t, "then any words. This one has no words.");
+    free(t);
+    tr_message_free(&m);
+    m = message(4006, 501, "<@99> main");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/unbuilt.log", (double)strlen(unbuilt));
+    t = answer_text(respond(&m));
+    HAS(t, "An agent's report is a run of a build, and its first log names no build: send ScarletNX's log of the run "
+           "first, then its report.jsonl or other logs.");
+    free(t);
+    CHECK(downloads == 1 && !st_by_message(tracer.store, 4006));
+    tr_message_free(&m);
+    m = message(4007, 501, "<@99> #3197");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/dirty.log", (double)strlen(dirty));
+    t = answer_text(respond(&m));
+    HAS(t, "Build 1234abc-dirty has local changes, so it is neither main nor a pull request's head: an agent's report "
+           "is a run of a published commit.");
+    free(t);
+    CHECK(!st_by_message(tracer.store, 4007));
+    tr_message_free(&m);
+    m = message(4008, 501, "<@99> main");
+    m.bot = 1;
+    attach(&m, "report.jsonl", "https://cdn.discordapp.com/40/report.jsonl", (double)strlen(PROBE_JSONL));
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/probe.log", (double)strlen(PROBE_LOG));
+    t = answer_text(respond(&m));
+    HAS(t, "its first log names no build");
+    free(t);
+    CHECK(!st_by_message(tracer.store, 4008));
+    tr_message_free(&m);
+
+    /* an agent's run of Amberlith: the run's report, marked as any agent's */
+    m = message(4009, 501, "<@99> PR 3197: radv");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/probe.log", (double)strlen(PROBE_LOG));
+    attach(&m, "report.jsonl", "https://cdn.discordapp.com/40/report.jsonl", (double)strlen(PROBE_JSONL));
+    t = answer_text(respond(&m));
+    run = st_by_message(tracer.store, 4009);
+    CHECK(run > 0);
+    HAS(t, "edenprobe 0.9.0 on radv");
+    HAS(t, "\"name\":\"An agent's run of\",\"value\":\"PR #3197 at 1234abc\"");
+    free(t);
+    CHECK(st_get(tracer.store, run, &r, NULL, NULL) == 1 && r.agent == 1 && r.pr == 3197);
+    SAME(r.key, PROBE_KEY);
+    SAME(r.note, "radv");
+    st_report_free(&r);
+    p = agent_page(run, "api/r/%ld.json");
+    HAS(p, "\"agent\":{\"build\":\"pr\",\"pr\":3197}");
+    HAS(p, "\"probe\":{");
+    free(p);
+    tr_message_free(&m);
+
+    /* out of the list: its bot's messages are left out again, and its reports stay an agent's */
+    CHECK(st_agent_remove(tracer.store, 501) == 1);
+    downloads = 0;
+    m = unmentioned(4011, 501, "main");
+    m.bot = 1;
+    attach(&m, "scarletnx.log", "https://cdn.discordapp.com/40/game.log", (double)strlen(LOG));
+    CHECK(!auto_answer(&m, &report, &said) && !report && downloads == 0);
+    HAS(said, "a bot's (user 501), which is no agent");
+    free(said);
+    tr_message_free(&m);
+    CHECK(st_get(tracer.store, run, &r, NULL, NULL) == 1 && r.agent == 1);
+    st_report_free(&r);
+
+    /* an agent's hourly limit: TR_HOURLY_AGENT reports and updates, past a person's TR_HOURLY */
+    CHECK(st_agent_add(tracer.store, 505, now_is, 464) == 1);
+    now_is += 3601;
+    for (i = 0; i < TR_HOURLY_AGENT; ++i) {
+        m = message(4100 + (u64)i, 505, "<@99> main");
+        m.bot = 1;
+        attach(&m, "notes.txt", "https://cdn.discordapp.com/40/notes.txt", 16);
+        t = answer_text(respond(&m));
+        HAS(t, "No ScarletNX log here");
+        free(t);
+        tr_message_free(&m);
+    }
+    CHECK(asks_of(505) == TR_HOURLY_AGENT);
+    m = message(4300, 505, "<@99> main");
+    m.bot = 1;
+    attach(&m, "notes.txt", "https://cdn.discordapp.com/40/notes.txt", 16);
+    t = answer_text(respond(&m));
+    want =
+        rei_format("You sent %d reports and updates in the last hour: send this one later, please.", TR_HOURLY_AGENT);
+    HAS(t, want);
+    free(want);
+    free(t);
+    tr_message_free(&m);
+    CHECK(st_agent_remove(tracer.store, 505) == 1);
+    /* the reports made here gone, so that the runs' and the site's tests after these count their own */
+    CHECK(tr_forget(&tracer, 4002) && tr_forget(&tracer, 4003) && tr_forget(&tracer, 4009) && tr_forget(&tracer, 4010));
+}
+
 static int rules_only(void) {
     test_rules();
     fprintf(stderr, "tracer rules: %d of %d checks passed\n", checks - failures, checks);
@@ -5317,6 +5603,7 @@ static int probe_only(void) {
 static void every_test(const char* self_path) {
     test_message();
     test_command();
+    test_build_of();
     test_kind_and_text();
     test_images();
     test_unpack();
@@ -5342,6 +5629,7 @@ static void every_test(const char* self_path) {
         test_other_guild();
         test_replies();
         test_auto();
+        test_agents();
         test_mcp_grep();
         test_mcp_keys();
         test_worker(self_path);
@@ -5400,7 +5688,10 @@ int main(int argc, char** argv) {
         if (tracer.store) test_zip_reports();
     } else if (auto_only) {
         test_channels();
-        if (tracer.store) test_auto();
+        if (tracer.store) {
+            test_auto();
+            test_agents();
+        }
     } else
         every_test(argv[0]);
     st_close(tracer.store);

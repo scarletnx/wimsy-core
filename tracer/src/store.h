@@ -36,7 +36,15 @@ typedef struct {
        issue, filled where its page is drawn */
     long same[TR_SAME], same_issue[TR_SAME];
     int nsame;
+    int agent; /* an agent sent it (st_agent): a run of a build, main's (pr 0) or a pull request's head (pr N) */
+    long pr;
 } StReport;
+
+/* someone whose reports are runs of a build: a person or a bot, added by a TRACER_ADMINS user */
+typedef struct {
+    u64 user, by;
+    double added;
+} StAgent;
 
 /* what GitHub said of a commit (age.h), kept by the commit */
 typedef struct {
@@ -71,6 +79,14 @@ typedef struct {
 Store* st_open(const char* path);
 void st_close(Store* s);
 
+/* whether user is an agent: 1, 0, or -1 said in the log */
+int st_agent(Store* s, u64 user);
+/* user made an agent at when by by: 1, 0 when it was one already (kept as it was), -1 said in the log */
+int st_agent_add(Store* s, u64 user, double when, u64 by);
+/* user an agent no more: 1, 0 when it was none, -1 said in the log; its reports stay an agent's */
+int st_agent_remove(Store* s, u64 user);
+/* every agent, the first added first; *agents owned (free), NULL for none. 0, or -1 said in the log */
+int st_agents(Store* s, StAgent** agents, int* n);
 /* r's id given to r (r->id ignored) with its files: 0, or -1 said in the log */
 int st_add(Store* s, StReport* r, const StFile* files, int nfiles);
 /* poster's ask at when, a report or an update whose files are downloaded: 1 when poster asked max times since since
