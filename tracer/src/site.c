@@ -14,6 +14,7 @@
 
 #include "files.h"
 #include "rules.h"
+#include "runs.h"
 
 /* ---- pieces of a page ---- */
 
@@ -946,6 +947,92 @@ int site_assets(const char* from, const char* root) {
     return failed ? -1 : 0;
 }
 
+static const char* g_site_url; /* site_set_url's */
+void site_set_url(const char* url) { g_site_url = url; }
+
+/* the whole of root/rel into *n bytes: owned, or NULL */
+static char* read_whole(const char* root, const char* rel, size_t* n) {
+    char* path = rei_format("%s/%s", root, rel);
+    FILE* f = fopen(path, "rb");
+    Buf text = {0};
+    char piece[65536];
+    size_t got;
+    free(path);
+    *n = 0;
+    if (!f) return NULL;
+    while ((got = fread(piece, 1, sizeof piece, f))) buf_addn(&text, piece, got);
+    fclose(f);
+    *n = text.len;
+    return text.text ? text.text : rei_strdup("");
+}
+
+/* agent report r's run in recomp-run/1, api/runs/tracer-<id>.json, written or, when it cannot be one, gone with why
+   in the log. 0, or -1 */
+static int run_file(const char* root, const StReport* r, const StFile* files, int nfiles, const Probe* probe) {
+    char *rel = rei_format("api/runs/tracer-%ld.json", r->id), *log = NULL, *json = NULL, *why = NULL, *path;
+    size_t n = 0;
+    int done = 0;
+    if (nfiles) {
+        char* first = rei_format("r/%ld/%s", r->id, files[0].path);
+        log = read_whole(root, first, &n);
+        free(first);
+    }
+    if (!log)
+        why = rei_strdup("its first log could not be read back from the site");
+    else
+        json = tr_run_json(r, files, nfiles, probe, log, n, g_site_url, &why);
+    if (json)
+        done = site_write(root, rel, json, strlen(json));
+    else {
+        rei_log("report #%ld: no run of it for RecompReady, as %s", r->id, why ? why : "no reason was given");
+        path = rei_format("%s/%s", root, rel);
+        unlink(path);
+        free(path);
+    }
+    free(json);
+    free(why);
+    free(log);
+    free(rel);
+    return done;
+}
+
+static int by_report(const void* a, const void* b) {
+    long x = ((const TrRunListed*)a)->report, y = ((const TrRunListed*)b)->report;
+    return (x > y) - (x < y);
+}
+/* api/runs/index.json, recomp-runs-index/1, of every agent's run whose file is there, the oldest first. 0, or -1 */
+static int runs_index(const char* root, const StReport* all, int n) {
+    TrRunListed* runs = calloc((size_t)n + 1, sizeof *runs);
+    int i, listed = 0, done;
+    char* text;
+    if (!runs) {
+        fputs(REI_NAME ": out of memory\n", stderr);
+        abort();
+    }
+    for (i = 0; i < n; ++i) {
+        char* rel;
+        size_t len;
+        char* json;
+        if (!all[i].agent) continue;
+        rel = rei_format("api/runs/tracer-%ld.json", all[i].id);
+        json = read_whole(root, rel, &len);
+        free(rel);
+        if (!json) continue;
+        if (!tr_sha256(json, len, runs[listed].sha256)) {
+            runs[listed].report = all[i].id;
+            runs[listed].sent = all[i].when;
+            ++listed;
+        }
+        free(json);
+    }
+    qsort(runs, (size_t)listed, sizeof *runs, by_report);
+    text = tr_runs_index(runs, listed, g_site_url);
+    done = site_write(root, "api/runs/index.json", text, strlen(text));
+    free(text);
+    free(runs);
+    return done;
+}
+
 static int write_page(const char* root, const char* rel, char* html) {
     int done = site_write(root, rel, html, strlen(html));
     free(html);
@@ -969,6 +1056,7 @@ int site_report_page(Store* s, const char* root, long id) {
         rel = rei_format("api/r/%ld.json", id);
         done |= write_page(root, rel, site_report_json(&r, files, nfiles, notes, nnotes, run ? &probe : NULL));
         free(rel);
+        if (r.agent && g_site_url) done |= run_file(root, &r, files, nfiles, run ? &probe : NULL);
         if (run) probe_free(&probe);
         st_report_free(&r);
         st_files_free(files, nfiles);
@@ -1009,6 +1097,7 @@ static int lists(Store* s, const char* root, StGame* games, int ngames) {
         }
     done |= write_page(root, "all.html", site_all_html(all, games_n));
     done |= write_page(root, "api/reports.json", site_reports_json(all, games_n));
+    if (g_site_url) done |= runs_index(root, all, n);
     st_reports_free(all, n);
     return done;
 }
@@ -1046,6 +1135,9 @@ void site_forget(const char* root, long id, const StFile* files, int nfiles) {
     unlink(path);
     free(path);
     path = rei_format("%s/api/r/%ld.json", root, id);
+    unlink(path);
+    free(path);
+    path = rei_format("%s/api/runs/tracer-%ld.json", root, id);
     unlink(path);
     free(path);
     path = rei_format("%s/r/%ld", root, id);

@@ -94,7 +94,10 @@ temporary folder:
   hourly limit of a hundred; `/tracer`: its definition, an interaction read (and what is none), each answer word for
   word (the owner, `TRACER_ADMINS`, a member with a role and one without, a change that changes nothing, a remove of
   one that is none, the lists), each pinging no one, another server's role changing nothing, an unknown command and a
-  direct message;
+  direct message; the agents' runs in recomp-run/1 (a game's build, machine, start, length and frames a second under
+  an opaque key, never its title ID; a run of Amberlith's cases, a timed one in ms and a crash; none for a person's
+  report nor for a log with no `run: started`, said in the log; the index with each file's SHA-256, the oldest first;
+  a run deleted gone from both), and SHA-256 against its known vector;
 - a database of the first schema upgraded, a deleted message, a report's number never reused, the hourly limit, the
   site's disk kept free (a report and an update refused under `TRACER_MIN_FREE` before any download, with the MiB
   said, one that fits taken, a disk that cannot be read, no floor), the JSON with no Discord id, the channels it

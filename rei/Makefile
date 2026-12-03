@@ -18,6 +18,7 @@ CURL_LIBS ?= `pkg-config --libs libcurl`
 SQLITE_LIBS ?= `pkg-config --libs sqlite3`
 ARCHIVE_LIBS ?= -larchive
 ZLIB_LIBS ?= -lz
+CRYPTO_LIBS ?= `pkg-config --libs libcrypto`
 CXXRT ?= -lstdc++
 WARN = -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Werror
 DEFS = -D_POSIX_C_SOURCE=200809L
@@ -30,7 +31,8 @@ all: reiwimsy
 
 reiwimsy: $(LOGIC) src/http.o src/watch.o src/bot.o src/main.o tracer
 	$(CC) $(CFLAGS) -o $@ src/main.o src/bot.o ../tracer/libtracer.a $(LOGIC) src/http.o src/watch.o \
-		$(CONCORD)/lib/libdiscord.a $(CURL_LIBS) $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CXXRT) -lpthread -lm
+		$(CONCORD)/lib/libdiscord.a $(CURL_LIBS) $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CRYPTO_LIBS) $(CXXRT) \
+		-lpthread -lm
 
 # Tracer's bot, as its Makefile builds it
 tracer:

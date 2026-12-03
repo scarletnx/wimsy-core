@@ -3,7 +3,8 @@
 # Build
 
 The programs are C99, built with BSD make or GNU make, a C compiler and pkg-config's flags for libcurl (and for
-OpenSSL's libcrypto, AccordWimsy's; SQLite, libarchive, zlib and libmicrohttpd, Tracer's). Run from the checkout's top:
+OpenSSL's libcrypto, AccordWimsy's and Tracer's; SQLite, libarchive, zlib and libmicrohttpd, Tracer's). Run from the
+checkout's top:
 
 | System | What to install |
 |---|---|
@@ -42,8 +43,8 @@ installed into a folder of its own. GNU make builds it (`gmake`, which is `make`
     make -C rei test-gateway CONCORD="$HOME/concord"   # reiwimsy against a fake Discord: Linux (Testing)
 
 `reiwimsy` runs [Tracer](./REIWIMSY.md#tracer-beside-it) too: its make builds `make -C tracer libtracer.a`, the bot
-without ReiWimsy's pieces, and links it, with SQLite, libarchive, zlib and the C++ runtime (`CXXRT=-lc++` on FreeBSD,
-as for Tracer). Its tests need none of them.
+without ReiWimsy's pieces, and links it, with SQLite, libarchive, zlib, libcrypto and the C++ runtime (`CXXRT=-lc++`
+on FreeBSD, as for Tracer). Its tests need none of them.
 
 ## Tracer
 

@@ -24,6 +24,8 @@ CURL_LIBS ?= `pkg-config --libs libcurl`
 SQLITE_CFLAGS ?= `pkg-config --cflags sqlite3`
 SQLITE_LIBS ?= `pkg-config --libs sqlite3`
 ARCHIVE_LIBS ?= -larchive
+CRYPTO_CFLAGS ?= `pkg-config --cflags libcrypto`
+CRYPTO_LIBS ?= `pkg-config --libs libcrypto`
 ZLIB_LIBS ?= -lz
 MHD_CFLAGS ?= `pkg-config --cflags libmicrohttpd`
 MHD_LIBS ?= `pkg-config --libs libmicrohttpd`
@@ -34,11 +36,11 @@ WARN = -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Werror
 LOGSCAN_FILES = third_party/logscan/common/utilities/logscan.c third_party/logscan/common/utilities/logscan.h
 DEFS = -D_POSIX_C_SOURCE=200809L -DREI_NAME=\"tracer\" -DTR_LOGSCAN=\"`cat $(LOGSCAN_FILES) | cksum | cut -d' ' -f1`\"
 OURS = $(WARN) $(DEFS) -Isrc -I$(REI)/src -I$(REI)/third_party/cjson -Ithird_party/logscan
-LIBS = $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CXXRT) -lpthread -lm
+LIBS = $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CRYPTO_LIBS) $(CXXRT) -lpthread -lm
 
 LOGIC = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/mcp.o src/rei_util.o \
-	third_party/cjson.o third_party/logscan.o third_party/demangle.o
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/mcp.o \
+	src/rei_util.o third_party/cjson.o third_party/logscan.o third_party/demangle.o
 
 all: tracer tracer-mcp
 
@@ -48,8 +50,8 @@ tracer: $(LOGIC) src/rei_http.o src/rei_rest.o src/rei_watch.o src/fetch.o src/b
 
 # the bot without ReiWimsy's pieces and cJSON, for reiwimsy, which runs it beside its own (../rei/Makefile)
 TRACER_OBJS = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/fetch.o src/bot.o \
-	third_party/logscan.o third_party/demangle.o
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/fetch.o \
+	src/bot.o third_party/logscan.o third_party/demangle.o
 libtracer.a: $(TRACER_OBJS)
 	rm -f $@
 	ar rcs $@ $(TRACER_OBJS)
@@ -88,7 +90,7 @@ src/rules.o: src/rules.c src/rules.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/rules.c
 src/store.o: src/store.c src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) $(SQLITE_CFLAGS) -c -o $@ src/store.c
-src/site.o: src/site.c src/site.h src/files.h src/rules.h src/store.h src/probe.h src/tracer.h
+src/site.o: src/site.c src/site.h src/files.h src/rules.h src/runs.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/site.c
 src/worker.o: src/worker.c src/worker.h src/report.h src/files.h src/age.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/worker.c
@@ -99,6 +101,8 @@ src/age.o: src/age.c src/age.h src/store.h src/probe.h src/tracer.h
 src/follow.o: src/follow.c src/follow.h src/report.h src/age.h src/issues.h src/site.h src/store.h src/probe.h \
 		src/message.h src/titles.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/follow.c
+src/runs.o: src/runs.c src/runs.h src/store.h src/probe.h src/tracer.h
+	$(CC) $(CFLAGS) $(OURS) $(CRYPTO_CFLAGS) -c -o $@ src/runs.c
 src/command.o: src/command.c src/command.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/command.c
 src/channels.o: src/channels.c src/channels.h src/tracer.h

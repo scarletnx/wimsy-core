@@ -63,4 +63,8 @@ void site_forget(const char* root, long id, const StFile* files, int nfiles);
 void site_forget_files(const char* root, long id, const StFile* files, int nfiles);
 /* every page drawn again, as after an upgrade: 0, or -1 */
 int site_rebuild(Store* s, const char* root);
+/* the site's address (without its last /), which the agents' runs in recomp-run/1 name (runs.h): with one, each
+   agent's report's page writes its run too, api/runs/tracer-<id>.json, and the lists api/runs/index.json; NULL (the
+   start) for none */
+void site_set_url(const char* url);
 #endif
