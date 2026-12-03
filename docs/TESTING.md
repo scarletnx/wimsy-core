@@ -28,8 +28,8 @@ On FreeBSD, `make -C tracer test CXXRT=-lc++` ([Build](./BUILD.md#tracer)). The 
 
 `rei/tests/test_rei.c`, no Concord: the parsing (a Tracer report's number no issue), the gateway's events (read from
 their JSON: Concord decodes none of them, as its decoder crashes on messages of 2 to 3 KB; which go to Tracer for
-their files, and which never do: one that mentions it, one with no file, a direct message, a bot's or a webhook's, no
-other bot) and the messages waiting for
+their files, a bot's among them, and which never do: one that mentions it, one with no file, a direct message, a
+webhook's, one that calls itself a bot too, no other bot) and the messages waiting for
 an answer, the replies and their edits, GitHub's ETags and pages, Discord's waits and answers, and the state file. The
 cards: drawn, posted, edited, moved to the end at their activity, deleted a day after they close, posted again when
 deleted by hand; the nightly channel from a state of one card per nightly (two cards left, the nightly's then main's,
@@ -80,12 +80,21 @@ temporary folder:
   that says nothing on Discord, its log line checked word for word (a file that is no log, two such files, a log naming
   no game and one its words name, files not read, the disk's floor, the hourly limit shared with the mentions, a reply
   to a report's message, its answer's or an answer not kept), what never waits for one (screenshots alone, a mention, a
-  direct message, a bot's; `message.txt` and plain text taken), and `TRACER_AUTO` read against `TRACER_CHANNELS`;
+  direct message; `message.txt` and plain text taken), and `TRACER_AUTO` read against `TRACER_CHANNELS`;
   a Share Log zip's screenshots kept beside its log
   (by their names, a PPM as a PNG, their metadata out, a broken one and a Mac's fork named or left), twelve of them
   past the room of eight, an update with no room left, a picture attached as a log taken as a screenshot, a zip that
   brings screenshots to a report full of logs, one too large said with its size, one whose bytes fail the zip's check;
   the issue's screenshots as the site's pictures;
+- the agents: the list (each once, who added it and when, taken off), a bot that is no agent answered nothing and said
+  in the log, an agent's bot and an agent's person with a mention and without, the build its words name first (main,
+  a pull request in each spelling, and what names none) on the reply, the page and the JSON, a person's words that
+  name a build marking nothing, each refusal said to the agent (no build in its words, a first log that names none, a
+  `report.jsonl` first, a `-dirty` build), an agent's run of Amberlith, an agent taken off the list, and an agent's
+  hourly limit of a hundred; `/tracer`: its definition, an interaction read (and what is none), each answer word for
+  word (the owner, `TRACER_ADMINS`, a member with a role and one without, a change that changes nothing, a remove of
+  one that is none, the lists), each pinging no one, another server's role changing nothing, an unknown command and a
+  direct message;
 - a database of the first schema upgraded, a deleted message, a report's number never reused, the hourly limit, the
   site's disk kept free (a report and an update refused under `TRACER_MIN_FREE` before any download, with the MiB
   said, one that fits taken, a disk that cannot be read, no floor), the JSON with no Discord id, the channels it
@@ -213,6 +222,11 @@ In a job of its own, on each pull request and each push to main, the bots built 
   the first; the log, handed over by ReiWimsy's gateway, has to become report #1, answered by Tracer with its footer,
   downloaded once and in the site with its home folder as `~`; the other file has to get no answer and its log line;
   then the gateways close under both and the program ends with status 1.
+- `tracer-agents`: Tracer's READY names a server, whose owner the fake's `GET guilds/5` names: Tracer has to register
+  `/tracer` there and say so, make bot 300 an agent when the owner uses `/tracer agents add` (its answer, through the
+  interaction's callback, and its log line naming both), then answer bot 300's log, sent with a mention and `main` as
+  its first word, with report #1 as a run of main at the log's commit, and bot 301's, which is no agent, with nothing,
+  its log line saying whose it was, its log never downloaded.
 - `nightly`: `reiwimsy`'s first round on a nightly channel as cards of one per nightly left it, its state keeping one of
   them: the channel has to hold someone's message, then the newest nightly's card, then main's, the old cards (the one
   its state keeps among them) and a webhook's deleted.
@@ -223,7 +237,7 @@ sends Discord, its CDN and GitHub to the fake and whose CA bundle, libcurl's (`c
 the test makes. It needs util-linux, iproute2, python3, openssl and libcurl's headers. One by hand:
 
     sh rei/tests/test_gateway.sh PROGRAM BINARY    # one of reiwimsy, tracer, tracer-all, zombie, tracer-zombie,
-                                                   # unready, tracer-unready, stalled, nightly
+                                                   # unready, tracer-unready, stalled, nightly, both, tracer-agents
 
 ## The themes
 

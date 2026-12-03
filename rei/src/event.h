@@ -23,9 +23,10 @@ void ev_message_free(EvMessage* m);
 /* whether MESSAGE_CREATE's message mentions user, as its mentions list the users it names (a reply that pings its
    author too); 0 for no user */
 int ev_mentions(const char* json, size_t len, u64 user);
-/* whether MESSAGE_CREATE's message goes to other, another bot this program runs (Tracer), for its files: a person's, in
-   a server, with an attachment, that does not mention other (one that does reaches it through its own gateway). Only
-   this gateway, with the Message Content intent, is shown the files of a message that does not mention its bot */
+/* whether MESSAGE_CREATE's message goes to other, another bot this program runs (Tracer), for its files: a person's or
+   a bot's (which bots' it takes is other's to say), never a webhook's, in a server, with an attachment, that does not
+   mention other (one that does reaches it through its own gateway). Only this gateway, with the Message Content
+   intent, is shown the files of a message that does not mention its bot */
 int ev_hands_files(const char* json, size_t len, u64 other);
 /* READY's user name, owned, or NULL */
 char* ev_ready_user(const char* json, size_t len);

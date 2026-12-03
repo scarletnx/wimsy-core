@@ -106,7 +106,9 @@ char* tr_missed(const cJSON* summary);
    that report, as "add 12" does: for the person who sent it, or an administrator; with nothing to add, it is answered
    with the report's link. A reply to another message of the same channel that brings no file of its own makes a
    report of that message (t->message): its files, its author as the one who sent it, its words as the note (else the
-   reply's); the hourly limit counts the one who asked */
+   reply's); the hourly limit counts the one who asked. A bot's message is answered only when its author is an agent
+   (st_agent), and NULL, said in the log, otherwise; an agent's new report is a run of the build its words name first
+   (tr_build_of: main, or a pull request's head), its first log's commit, and is refused, said, without one */
 cJSON* tr_answer(Tracer* t, const TrMessage* m, long* report);
 /* each kept log summarized again, each report's facts drawn again from its first log, and its game named or filed
    again, when the log summary or the list of names differs from the one that made them (version: TR_LOGSCAN and the
@@ -119,8 +121,9 @@ int tr_rescan(Tracer* t, const char* version);
    again with it, and the reply: an embed (owned) naming the issue or why GitHub refused it. NULL for any other
    reaction, and for a report that has its issue or is being filed */
 cJSON* tr_approved(Tracer* t, const TrReaction* r);
-/* whether m, a message that does not mention the bot, is one tr_auto may make a report of: a person's, in a server,
-   with a file read as a log (tr_kind's: .log, .txt, .jsonl, .gz, .zip, or Discord's text/plain) */
+/* whether m, a message that does not mention the bot, is one tr_auto may make a report of: a person's or a bot's (an
+   agent's alone is taken, which tr_auto asks the database), in a server, with a file read as a log (tr_kind's: .log,
+   .txt, .jsonl, .gz, .zip, or Discord's text/plain) */
 int tr_auto_wanted(const TrMessage* m);
 /* the reply to m, a message with no mention that ReiWimsy's gateway handed over (TRACER_AUTO's channels): a report of
    its files as a mention's would make, the hourly limit counting its author, and its usual embed (owned), its footer
@@ -128,7 +131,9 @@ int tr_auto_wanted(const TrMessage* m);
    someone who asked nothing, for any other end: a message tr_auto_wanted does not take and one handled already, as
    they are; and, each said in the log, one that replies to a report's message (whose files go to that report only with
    a mention), and whatever a mention's answer would have been but a new report (no log in its files, the hourly
-   limit, the disk's floor, files not read, a log naming no game, a run of Amberlith sent again) */
+   limit, the disk's floor, files not read, a log naming no game, a run of Amberlith sent again). A bot's that is no
+   agent's is NULL, said in the log; an agent's is answered as tr_answer answers it, its refusals too, as it sent its
+   files for a report */
 cJSON* tr_auto(Tracer* t, const TrMessage* m, long* report);
 /* reply, the bot's answer, leads to report too, so a reply to it adds to the report */
 void tr_replied(Tracer* t, long report, u64 reply);

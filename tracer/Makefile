@@ -37,8 +37,8 @@ OURS = $(WARN) $(DEFS) -Isrc -I$(REI)/src -I$(REI)/third_party/cjson -Ithird_par
 LIBS = $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CXXRT) -lpthread -lm
 
 LOGIC = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/mcp.o src/rei_util.o third_party/cjson.o \
-	third_party/logscan.o third_party/demangle.o
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/mcp.o src/rei_util.o \
+	third_party/cjson.o third_party/logscan.o third_party/demangle.o
 
 all: tracer tracer-mcp
 
@@ -48,8 +48,8 @@ tracer: $(LOGIC) src/rei_http.o src/rei_rest.o src/rei_watch.o src/fetch.o src/b
 
 # the bot without ReiWimsy's pieces and cJSON, for reiwimsy, which runs it beside its own (../rei/Makefile)
 TRACER_OBJS = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/fetch.o src/bot.o third_party/logscan.o \
-	third_party/demangle.o
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/fetch.o src/bot.o \
+	third_party/logscan.o third_party/demangle.o
 libtracer.a: $(TRACER_OBJS)
 	rm -f $@
 	ar rcs $@ $(TRACER_OBJS)
@@ -71,6 +71,7 @@ test-gateway: tracer
 	sh $(REI)/tests/test_gateway.sh tracer-all ./tracer
 	sh $(REI)/tests/test_gateway.sh tracer-zombie ./tracer
 	sh $(REI)/tests/test_gateway.sh tracer-unready ./tracer
+	sh $(REI)/tests/test_gateway.sh tracer-agents ./tracer
 
 tests/test_tracer: $(LOGIC) tests/test_tracer.c
 	$(CC) $(CFLAGS) $(OURS) $(SQLITE_CFLAGS) -o $@ tests/test_tracer.c $(LOGIC) $(LIBS)
@@ -98,6 +99,8 @@ src/age.o: src/age.c src/age.h src/store.h src/probe.h src/tracer.h
 src/follow.o: src/follow.c src/follow.h src/report.h src/age.h src/issues.h src/site.h src/store.h src/probe.h \
 		src/message.h src/titles.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/follow.c
+src/command.o: src/command.c src/command.h src/store.h src/probe.h src/tracer.h
+	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/command.c
 src/channels.o: src/channels.c src/channels.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/channels.c
 src/titles.o: src/titles.c src/titles.h src/tracer.h
@@ -115,8 +118,9 @@ src/fetch.o: src/fetch.c src/fetch.h src/tracer.h
 # them built again
 $(LOGIC) src/rei_http.o src/rei_rest.o src/rei_watch.o src/fetch.o src/bot.o src/main.o src/mcp_main.o: $(REI)/src/rei.h
 # Concord's headers are not ours: their warnings are theirs
-src/bot.o: src/bot.c src/bot.h $(LOGSCAN_FILES) src/age.h src/channels.h src/follow.h src/issues.h src/worker.h \
-		src/fetch.h src/report.h src/site.h src/store.h src/probe.h src/message.h src/tracer.h $(REI)/src/watch.h
+src/bot.o: src/bot.c src/bot.h $(LOGSCAN_FILES) src/age.h src/channels.h src/command.h src/follow.h src/issues.h \
+		src/worker.h src/fetch.h src/report.h src/site.h src/store.h src/probe.h src/message.h src/tracer.h \
+		$(REI)/src/watch.h
 	$(CC) $(CFLAGS) $(OURS) $(CURL_CFLAGS) -isystem $(CONCORD)/include/concord -c -o $@ src/bot.c
 src/main.o: src/main.c src/bot.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) $(CURL_CFLAGS) -isystem $(CONCORD)/include/concord -c -o $@ src/main.c

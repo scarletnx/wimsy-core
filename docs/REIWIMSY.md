@@ -88,9 +88,10 @@ number (`@Tracer delete #12`), and it reads no number after `report`, `reports` 
 `TRACER_*`, are [Tracer's](./TRACER.md#settings), in the same file; one without `TRACER_TOKEN` stops the program,
 naming it, as a setting quietly not taken. Tracer's workers run `reiwimsy --report`, and their environment holds
 neither bot's settings nor tokens ([Security](./SECURITY.md#tracers-workers)). With Tracer's `TRACER_AUTO`, ReiWimsy's
-gateway, which alone is shown the files of a message that does not mention Tracer, hands Tracer each person's message
-with files in a server that does not mention it, whatever ReiWimsy answers, and Tracer makes a report of a log in
-those channels ([Tracer](./TRACER.md#a-log-in-a-help-channel)). The start's lines say whether Tracer
+gateway, which alone is shown the files of a message that does not mention Tracer, hands Tracer each person's or
+bot's message (never a webhook's) with files in a server that does not mention it, whatever ReiWimsy answers, and
+Tracer makes a report of a log in those channels ([Tracer](./TRACER.md#a-log-in-a-help-channel)), of a bot's only when
+it is an agent's ([Tracer](./TRACER.md#an-agents-run-of-a-build)). The start's lines say whether Tracer
 runs (`Tracer: beside ReiWimsy, with its own token; the messages that mention it (user N) are its own`, or `Tracer:
 none, as TRACER_TOKEN is not set`); each bot's lines open with its name, `reiwimsy:` or `tracer:`.
 

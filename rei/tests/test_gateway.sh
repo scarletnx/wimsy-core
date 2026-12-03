@@ -20,11 +20,14 @@
 # its own token, Tracer "@Tracer delete #12" and ReiWimsy "see #12", and ReiWimsy leaves the first to Tracer; with
 # TRACER_AUTO=6, ReiWimsy's gateway hands Tracer a log sent with no mention, which becomes report #1, and a file that
 # is no log, which Tracer downloads and answers nothing; the gateways then close under both, and the program ends with
-# 1.
+# 1. tracer-agents: Tracer registers /tracer in the server READY names, adds bot 300 as an agent when the server's
+# owner asks (fake_discord.py's agents), then makes its log a run of main, and answers bot 301's, which is no agent,
+# nothing.
 #
 #   sh rei/tests/test_gateway.sh PROGRAM BINARY
 #
-# PROGRAM: reiwimsy, tracer, tracer-all, zombie, tracer-zombie, unready, tracer-unready, stalled, nightly or both.
+# PROGRAM: reiwimsy, tracer, tracer-all, zombie, tracer-zombie, unready, tracer-unready, stalled, nightly, both or
+# tracer-agents.
 #
 # Linux, no network: the bot runs in a mount and network namespace of its own, and in a user namespace too when not run
 # by root (a machine that keeps those from users runs the test as root), whose /etc/hosts sends Discord and GitHub to
@@ -42,9 +45,10 @@ stalled) drop_after=stalled bot=reiwimsy ;;
 tracer-unready) drop_after=unready bot=tracer ;;
 nightly) drop_after=nightly bot=reiwimsy ;;
 both) drop_after=both bot='\(reiwimsy\|tracer\)' ;;
+tracer-agents) drop_after=agents bot=tracer ;;
 *)
 	echo "usage: sh test_gateway.sh PROGRAM BINARY, PROGRAM one of reiwimsy, tracer, tracer-all, zombie," \
-		"tracer-zombie, unready, tracer-unready, stalled, nightly, both (program \"$program\")" >&2
+		"tracer-zombie, unready, tracer-unready, stalled, nightly, both, tracer-agents (program \"$program\")" >&2
 	exit 2
 	;;
 esac
@@ -211,6 +215,24 @@ here, so no report: mods.txt: not a ScarletNX log, nor a run of Amberlith\$" "$t
 	elif ! grep -qs 'loading ~/save.bin' "$tmp/site/r/1/1.log"; then
 		failed="report #1's log is not in the site, its home folder as ~"
 	fi
+elif [ "$drop_after" = agents ]; then
+	if ! grep -q '^discord: PUT the commands of application 100 in server 5: tracer$' "$tmp/fake.log" ||
+		! grep -q '^tracer: commands: /tracer in server 5$' "$tmp/bot.log"; then
+		failed="Tracer did not register /tracer in the server READY names, and say so"
+	elif ! grep -q '^discord: interaction 9000 answered: <@300> is an agent now, added by <@8>' "$tmp/fake.log"; then
+		failed="Tracer did not make bot 300 an agent when the server's owner asked"
+	elif ! grep -q '^tracer: agents: bot 300 made an agent by 8 in guild 5$' "$tmp/bot.log"; then
+		failed="Tracer's log did not say bot 300 became an agent, and by whom"
+	elif ! grep -q '^discord: answered to 90: .*Report #1: Fake Game.*An agent.s run of.*main at 1234abc' \
+		"$tmp/fake.log"; then
+		failed="Tracer did not make bot 300's log report #1, a run of main at 1234abc"
+	elif grep -q '^discord: answered to 91' "$tmp/fake.log"; then
+		failed="Tracer answered bot 301, which is no agent"
+	elif ! grep -q "^tracer: message 91 in channel 6: a bot's (user 301), which is no agent" "$tmp/bot.log"; then
+		failed="Tracer's log did not say why bot 301's message got nothing"
+	elif [ "$(grep -c 'cdn: GET /attachments/6/91/game.log' "$tmp/fake.log")" != 0 ]; then
+		failed="Tracer downloaded the log of bot 301, which is no agent"
+	fi
 elif [ "$drop_after" = replies ]; then
 	# the first reply: a report of message 50, its log downloaded and kept with its home folder as ~; the second: told
 	# that message is that report already. The mention in channel 7: its help, with all; nothing, with channel 6 alone
@@ -241,6 +263,8 @@ fi
 [ "$program" = tracer ] && echo "tracer: the mention in channel 7, which TRACER_CHANNELS=6 leaves out, went unanswered"
 [ "$program" = tracer-all ] && echo "tracer-all: TRACER_CHANNELS=all answered the mention in channel 7 with its help"
 [ "$drop_after" = zombie ] && echo "$program: left the connection stalled mid-frame, identified on the next, kept it"
+[ "$program" = tracer-agents ] && echo "tracer-agents: /tracer registered, bot 300 made an agent by the server's owner," \
+	"its log report #1 as a run of main at 1234abc; bot 301, no agent, got nothing"
 [ "$program" = both ] && echo "both: Tracer answered \"@Tracer delete #12\" and ReiWimsy \"see #12\", each as itself;" \
 	"the log sent with no mention became report #1, the other file got no answer"
 { [ "$drop_after" = unready ] || [ "$drop_after" = stalled ]; } && said=$watched

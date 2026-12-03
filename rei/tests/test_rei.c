@@ -1657,8 +1657,8 @@ static void event_tests(void) {
         CHECK(!ev_mentions(mention, strlen(mention), 0));
         CHECK(!ev_mentions("{\"id\":\"7\",\"content\":\"<@200>\"}", 29, 200)); /* no list: none */
     }
-    /* what goes to Tracer (user 200) for its files: a person's message in a server, with an attachment, that does not
-       mention it */
+    /* what goes to Tracer (user 200) for its files: a person's or a bot's message (which bots' it takes is Tracer's to say) in a
+       server, with an attachment, that does not mention it */
     {
 #define HANDED(fields) "{\"id\":\"7\",\"channel_id\":\"8\",\"author\":{\"id\":\"1\"}" fields "}"
 #define LOG_FILE       ",\"attachments\":[{\"id\":\"9\",\"filename\":\"scarletnx.log\",\"size\":10}]"
@@ -1668,6 +1668,8 @@ static void event_tests(void) {
             HANDED(",\"guild_id\":\"5\",\"message_reference\":{\"message_id\":\"6\"}" LOG_FILE), /* a reply */
             /* any file: which are logs is Tracer's to say */
             HANDED(",\"guild_id\":\"5\",\"attachments\":[{\"id\":\"9\",\"filename\":\"shot.png\"}]"),
+            /* a bot's: whether it is taken is Tracer's to say */
+            "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\",\"bot\":true}" LOG_FILE "}",
         };
         static const char* const left[] = {
             HANDED(",\"guild_id\":\"5\",\"mentions\":[{\"id\":\"300\"},{\"id\":\"200\"}]" LOG_FILE), /* Tracer's own */
@@ -1675,7 +1677,9 @@ static void event_tests(void) {
             HANDED(",\"guild_id\":\"5\",\"attachments\":[]"),
             HANDED(LOG_FILE),                                            /* a direct message */
             HANDED(",\"guild_id\":\"5\",\"webhook_id\":\"6\"" LOG_FILE), /* a webhook's */
-            "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\",\"bot\":true}" LOG_FILE "}",
+            /* a webhook's that calls itself a bot: anyone with its address posts as it */
+            "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"webhook_id\":\"6\",\"author\":{\"id\":\"1\","
+            "\"bot\":true}" LOG_FILE "}",
             "{\"id\":\"7\",\"channel_id\":\"8\",\"guild_id\":\"5\"" LOG_FILE "}",      /* no author */
             "{\"id\":\"7\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\"}" LOG_FILE "}", /* no channel */
             "{\"id\":\"7x\",\"channel_id\":\"8\",\"guild_id\":\"5\",\"author\":{\"id\":\"1\"}" LOG_FILE "}",

@@ -640,6 +640,19 @@ char* site_report_html(const StReport* r, const StFile* files, int nfiles, const
         }
         buf_add(&b, "</dd>\n");
     }
+    if (r->agent) { /* an agent's run of a build: main's, or a pull request's head */
+        buf_add(&b, "<dt>An agent's run of</dt><dd>");
+        if (r->pr)
+            buf_printf(&b, "<a href=\"" SITE_REPO "/pull/%ld\">PR #%ld</a>", r->pr, r->pr);
+        else
+            buf_add(&b, "main");
+        buf_add(&b, " at ");
+        if (hex(r->commit))
+            buf_printf(&b, "<a href=\"" SITE_REPO "/commit/%s\">%s</a>", r->commit, r->commit);
+        else
+            esc(&b, r->commit ? r->commit : "a commit not named");
+        buf_add(&b, "</dd>\n");
+    }
     field(&b, "System", r->system);
     field(&b, "GPU", r->gpu);
     field(&b, "Driver", r->driver);
@@ -752,6 +765,11 @@ static cJSON* report_object(const StReport* r) {
     jset(o, "missed", r->missed);
     jset(o, "console", r->console);
     jset(o, "build_age", r->age);
+    if (r->agent) { /* an agent's run of main's commit, or of a pull request's head */
+        cJSON* a = cJSON_AddObjectToObject(o, "agent");
+        jset(a, "build", r->pr ? "pr" : "main");
+        if (r->pr) cJSON_AddNumberToObject(a, "pr", (double)r->pr);
+    }
     if (r->issue > 0 && r->issue_url) {
         cJSON_AddNumberToObject(o, "issue", (double)r->issue);
         jset(o, "issue_url", r->issue_url);

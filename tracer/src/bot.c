@@ -5,10 +5,13 @@
 A report is deleted by the person who sent it, by the guild's owner and administrators, and by TRACER_ADMINS.
 
 Concord's gateway brings the events, read here from their JSON, never decoded by Concord. A message that mentions the
-bot in a channel it answers in, and each message deleted, wait for the thread that handles them, one at a time: a
-report's files are downloaded and read by a worker (worker.h, the program run again as "PROGRAM --report", without
-the tokens), and the database is that thread's alone. The bot asks for no privileged intent: Discord sends the text
-and the attachments of a message that mentions it */
+bot in a channel it answers in (a person's, or a bot's: the thread answers a bot only when the database lists it as an
+agent), and each message deleted, wait for the thread that handles them, one at a time: a report's files are
+downloaded and read by a worker (worker.h, the program run again as "PROGRAM --report", without the tokens), and its
+connection to the database is that thread's alone. The bot asks for no privileged intent: Discord sends the text and
+the attachments of a message that mentions it. /tracer (command.h), registered in each server at the first READY, is
+answered on a thread of its own, with a connection to the database of its own: Discord takes its answer for 3 s, and a
+report may take minutes */
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
 #include <errno.h>
@@ -27,6 +30,7 @@ and the attachments of a message that mentions it */
 #include "age.h"
 #include "bot.h"
 #include "channels.h"
+#include "command.h"
 #include "fetch.h"
 #include "follow.h"
 #include "issues.h"
@@ -363,6 +367,154 @@ static u64 tell(void* ctx, u64 channel, u64 message, const cJSON* embed, int pin
     return dc_reply(&dc, channel, embed, message, ping);
 }
 
+/* ---- the slash command, on a thread of its own ---- */
+
+/* Discord takes an interaction's answer for 3 s: a use of /tracer waits for no report, on a thread of its own, with a
+   connection to the database of its own (SQLite's locks keep the two apart). READY's servers wait there too, for the
+   command's registration in each */
+enum { SL_READY, SL_USE };
+static struct {
+    int kind[WAITING];
+    char* json[WAITING]; /* owned: READY's data, or INTERACTION_CREATE's */
+    int first, n;
+    pthread_mutex_t lock;
+    pthread_cond_t more;
+} uses = {{0}, {0}, 0, 0, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER};
+static Store* commands; /* the slash thread's connection to the database */
+
+static void use_push(int kind, const char* json, size_t len) {
+    pthread_mutex_lock(&uses.lock);
+    if (uses.n < WAITING) {
+        int at = (uses.first + uses.n++) % WAITING;
+        uses.kind[at] = kind;
+        uses.json[at] = rei_format("%.*s", (int)len, json);
+        pthread_cond_signal(&uses.more);
+    } else
+        rei_log("%d uses of /tracer wait already: one is dropped", WAITING);
+    pthread_mutex_unlock(&uses.lock);
+}
+
+/* text with each token in it written as <token>; owned */
+static char* tokenless(const char* text, const char* token) {
+    Buf b = {0};
+    const char *at = text, *hit;
+    size_t n = strlen(token);
+    while (n && (hit = strstr(at, token))) {
+        buf_addn(&b, at, (size_t)(hit - at));
+        buf_add(&b, "<token>");
+        at = hit + n;
+    }
+    buf_add(&b, at);
+    return buf_take(&b);
+}
+
+/* guild's owner, asked of Discord; 0 when it did not say (said in the log) */
+static u64 owner_of(u64 guild) {
+    char* url = rei_format(DC_API "guilds/%llu", (unsigned long long)guild);
+    RgAnswer a;
+    cJSON* g;
+    u64 owner = 0;
+    rh_fetch(&discord_auth, "GET", url, NULL, NULL, &a);
+    if (a.status == 200 && (g = cJSON_Parse(a.body))) {
+        const char* id = jstr(g, "owner_id");
+        owner = id ? strtoull(id, NULL, 10) : 0;
+        cJSON_Delete(g);
+    } else
+        rei_log("guild %llu could not be read: %s", (unsigned long long)guild,
+                a.error  ? a.error
+                : a.body ? a.body
+                         : "no access");
+    free(url);
+    free(a.body);
+    free(a.etag);
+    free(a.error);
+    return owner;
+}
+
+/* /tracer registered in each server READY names, at once (a server's commands, unlike the application's, need no
+   wait) */
+static void registered(const char* json) {
+    u64 application, guilds[LISTED];
+    int n = tr_ready_guilds(json, strlen(json), &application, guilds, LISTED), i;
+    cJSON* defined;
+    char* body;
+    if (!application) {
+        rei_log("commands: READY named no application, so /tracer is registered nowhere");
+        return;
+    }
+    if (!n) rei_log("commands: READY named no server, so /tracer is registered in none");
+    defined = tr_slash_commands();
+    body = cJSON_PrintUnformatted(defined);
+    cJSON_Delete(defined);
+    for (i = 0; i < n; ++i) {
+        char* url = rei_format(DC_API "applications/%llu/guilds/%llu/commands", (unsigned long long)application,
+                               (unsigned long long)guilds[i]);
+        RgAnswer a;
+        rh_fetch(&discord_auth, "PUT", url, body, NULL, &a);
+        if (a.status == 200)
+            rei_log("commands: /tracer in server %llu", (unsigned long long)guilds[i]);
+        else
+            rei_log("commands: /tracer not registered in server %llu: %d %.300s", (unsigned long long)guilds[i],
+                    a.status,
+                    a.error  ? a.error
+                    : a.body ? a.body
+                             : "");
+        free(url);
+        free(a.body);
+        free(a.etag);
+        free(a.error);
+    }
+    free(body);
+}
+
+/* a use of /tracer answered (command.h) */
+static void used(const char* json) {
+    TrSlash use;
+    cJSON* e;
+    char *url, *body;
+    RgAnswer a;
+    if (!tr_slash_of(json, strlen(json), &use)) return;
+    e = tr_slash_answer(commands, &use, use.guild && owner_of(use.guild) == use.user, env.admins, env.nadmins,
+                        rei_now());
+    body = cJSON_PrintUnformatted(e);
+    cJSON_Delete(e);
+    url = rei_format(DC_API "interactions/%llu/%s/callback", (unsigned long long)use.id, use.token);
+    rh_fetch(&discord_auth, "POST", url, body, NULL, &a);
+    if (a.status != 200 && a.status != 204) { /* the token is the interaction's key: never in the log */
+        char* why = tokenless(a.error ? a.error : a.body ? a.body : "", use.token);
+        rei_log("commands: /tracer %s by %llu was not answered: %d %.300s", use.asked ? use.asked : "",
+                (unsigned long long)use.user, a.status, why);
+        free(why);
+    }
+    free(url);
+    free(body);
+    free(a.body);
+    free(a.etag);
+    free(a.error);
+    tr_slash_free(&use);
+}
+
+static void* slash(void* unused) {
+    (void)unused;
+    for (;;) {
+        int kind;
+        char* json;
+        pthread_mutex_lock(&uses.lock);
+        while (!uses.n) pthread_cond_wait(&uses.more, &uses.lock);
+        kind = uses.kind[uses.first];
+        json = uses.json[uses.first];
+        uses.first = (uses.first + 1) % WAITING;
+        --uses.n;
+        pthread_mutex_unlock(&uses.lock);
+        if (kind == SL_READY)
+            registered(json);
+        else
+            used(json);
+        free(json);
+    }
+    return NULL;
+}
+
 /* ---- the gateway ---- */
 
 static void ready(const char* json, size_t size) {
@@ -380,6 +532,10 @@ static void ready(const char* json, size_t size) {
         int code = pthread_create(&thread, NULL, handle, NULL);
         if (code) stop("the thread of the reports did not start: %s", strerror(code));
         pthread_detach(thread);
+        if ((code = pthread_create(&thread, NULL, slash, NULL)))
+            stop("the thread of /tracer did not start: %s", strerror(code));
+        pthread_detach(thread);
+        use_push(SL_READY, json, size);
         if (issues.repo && age.fetch) { /* the issues followed: with their repository and the token */
             if ((code = pthread_create(&thread, NULL, follow_rounds, NULL)))
                 stop("the thread of the issues' rounds did not start: %s", strerror(code));
@@ -388,8 +544,9 @@ static void ready(const char* json, size_t size) {
         started = 1;
     }
 }
-/* the gateway's thread: a message that mentions the bot in a server waits for the thread, the others are dropped here;
-   each deletion waits, the thread knows which made a report */
+/* the gateway's thread: a message that mentions the bot in a server waits for the thread (a bot's too: the thread,
+   which alone holds the database, knows its agents), the others are dropped here; each deletion waits, the thread knows
+   which made a report */
 static enum discord_event_scheduler scheduler(struct discord* client, const char data[], size_t size,
                                               enum discord_gateway_events event) {
     (void)client;
@@ -408,6 +565,7 @@ static enum discord_event_scheduler scheduler(struct discord* client, const char
             tr_reaction_free(&r);
         }
     }
+    if (event == DISCORD_EV_INTERACTION_CREATE) use_push(SL_USE, data, size);
     if (event == DISCORD_EV_MESSAGE_DELETE) {
         u64 id = tr_deleted(data, size);
         if (id) push(EV_DELETE, NULL, 0, id);
@@ -469,6 +627,7 @@ struct discord* tb_start(const char* self_path) {
     dc_init(&dc, rh_fetch, &discord_auth);
     tracer.store = st_open(env.db);
     if (!tracer.store) stop("the database %s could not be opened", env.db);
+    if (!(commands = st_open(env.db))) stop("the database %s could not be opened for /tracer", env.db);
     tracer.root = env.site;
     tracer.url = env.url;
     tracer.get = tr_fetch;

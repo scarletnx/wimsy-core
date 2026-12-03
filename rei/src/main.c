@@ -3,7 +3,8 @@
 /* reiwimsy: ReiWimsy (bot.h), and Tracer beside it (tracer/src/bot.h) when its env file has TRACER_TOKEN. One process,
    two bots: each its own token, gateway and Concord client, so each answers on Discord as itself; a message that
    mentions Tracer is Tracer's alone. With TRACER_AUTO, ReiWimsy's gateway, which alone is shown the files of a message
-   that does not mention Tracer, hands each such message with files to Tracer (tb_auto).
+   that does not mention Tracer, hands each such message with files to Tracer (tb_auto), a bot's too (which bots' it
+   takes is Tracer's to say).
 
     REIWIMSY_TOKEN=... REIWIMSY_REPO=OWNER/NAME [REIWIMSY_NIGHTLY=OWNER/NAME] [REIWIMSY_CHANNELS=id,id]
     [GITHUB_TOKEN=...] [REIWIMSY_CARDS_PRS=id] [REIWIMSY_CARDS_ISSUES=id] [REIWIMSY_CARDS_NIGHTLY=id]
