@@ -41,6 +41,7 @@
 #include "command.h"
 #include "report.h"
 #include "rules.h"
+#include "runs.h"
 #include "site.h"
 #include "store.h"
 #include "titles.h"
@@ -5768,6 +5769,183 @@ static void test_slash(void) {
     }
 }
 
+/* the agents' runs in recomp-run/1, for RecompReady (runs.h): a game's, a run of Amberlith's, the index, and what
+   makes none */
+static cJSON* run_of(long id) {
+    char *rel = rei_format("api/runs/tracer-%ld.json", id), *text = page(rel);
+    cJSON* o = text ? cJSON_Parse(text) : NULL;
+    free(rel);
+    free(text);
+    return o;
+}
+static void test_runs(void) {
+    static const char played[] =
+        "[   0.00] ScarletNX - Some Game\n"
+        "[   0.00] build: ScarletNX main 1234abc, committed 2026-12-01 (clang 23.1.3, Linux x86_64)\n"
+        "[   0.00] run: started 2026-12-03 22:07:16 UTC\n"
+        "[   0.00] system: 'Some Linux' (Linux 6.1.0), Some CPU 9000, 12 threads, 32 GB RAM\n"
+        "[   0.27] vulkan: Some GPU 3000, Vulkan 1.4.351, driver 99d38200, graphics queue family 0, compute 2\n"
+        "[   0.30] game: 0100aaaabbbb0000, version 1.2.3\n"
+        "[   5.30] perf: 12.4 frames a second over 5.0 s (62 shown in all)\n"
+        "[  10.30] perf: 59.9 frames a second over 5.0 s (362 shown in all)\n"
+        "[  12.50] the game ended\n";
+    char* amber = rei_format("%s", PROBE_LOG);
+    char *t, *said, hex[65], *want;
+    TrMessage m;
+    cJSON *o, *index;
+    long game, probe, person, unstarted;
+    {
+        char* at = strstr(amber, "[   0.00] system:"); /* the run's log, with its start */
+        char* with = rei_format("%.*s[   0.00] run: started 2026-12-03 23:00:00 UTC\n%s", (int)(at - amber), amber, at);
+        free(amber);
+        amber = with;
+    }
+    serve("https://cdn.discordapp.com/50/played.log", played, strlen(played));
+    serve("https://cdn.discordapp.com/50/game.log", LOG, strlen(LOG));
+    serve("https://cdn.discordapp.com/50/amber.log", amber, strlen(amber));
+    CHECK(!tr_sha256("abc", 3, hex));
+    SAME(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    now_is += 3601;
+    site_set_url("https://reports.example");
+    CHECK(st_agent_add(tracer.store, 701, now_is, 464) == 1);
+
+    /* an agent's game run: the build, the machine from the log's system line, when it ran, its frames */
+    m = message(5001, 701, "<@99> PR #3197 round 1");
+    m.bot = 1;
+    attach(&m, "played.log", "https://cdn.discordapp.com/50/played.log", (double)strlen(played));
+    free(answer_text(respond(&m)));
+    tr_message_free(&m);
+    game = st_by_message(tracer.store, 5001);
+    o = run_of(game);
+    CHECK(o != NULL);
+    t = rei_format("tracer-%ld", game);
+    SAME(jstr(o, "id"), t);
+    free(t);
+    SAME(jstr(o, "format"), "recomp-run/1");
+    SAME(jstr(o, "project"), "scarletnx");
+    SAME(jstr(o, "kind"), "game");
+    t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "build"));
+    SAME(t, "{\"kind\":\"pr\",\"pr\":3197,\"commit\":\"1234abc\",\"branch\":\"main\",\"repo\":"
+            "\"https://github.com/scarletnx/ScarletNX\"}");
+    free(t);
+    t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "machine"));
+    SAME(t, "{\"kind\":\"pc\",\"os\":\"linux\",\"os_version\":\"6.1.0\",\"cpu\":\"Some CPU 9000\",\"threads\":12,"
+            "\"ram_gb\":32,\"gpu\":\"Some GPU 3000\",\"driver_version\":\"99d38200\"}");
+    free(t);
+    SAME(jstr(o, "ran_at"), "2026-12-03T22:07:16Z");
+    CHECK(jnum(o, "seconds") == 12.5);
+    SAME(jstr(o, "outcome"), "finished");
+    t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "game"));
+    HAS(t, "\"key\":\"tracer-");
+    LACKS(t, "0100"); /* never the title ID */
+    HAS(t, "\"title\":\"Some Game\",\"version\":\"1.2.3\",\"platform\":\"Switch\",\"frames\":{\"window_s\":5,\"fps\":"
+           "[12.4,59.9]}");
+    free(t);
+    t = rei_format("https://reports.example/r/%ld/1.log", game);
+    SAME(jstr(jpath(o, "source"), "log"), t);
+    free(t);
+    cJSON_Delete(o);
+
+    /* an agent's run of Amberlith: its cases, a timed one in ms, a crash as a crash; main, the commit's day */
+    m = message(5002, 701, "<@99> main");
+    m.bot = 1;
+    attach(&m, "amber.log", "https://cdn.discordapp.com/50/amber.log", (double)strlen(amber));
+    free(answer_text(respond(&m)));
+    tr_message_free(&m);
+    probe = st_by_message(tracer.store, 5002);
+    o = run_of(probe);
+    CHECK(o != NULL);
+    SAME(jstr(o, "kind"), "suite");
+    SAME(jstr(jpath(o, "build"), "kind"), "main");
+    SAME(jstr(jpath(o, "build"), "committed"), "2026-11-01");
+    SAME(jstr(jpath(o, "machine"), "driver"), "radv");
+    SAME(jstr(jpath(o, "machine"), "driver_version"), "Mesa 26.1.8");
+    SAME(jstr(jpath(o, "suite"), "name"), "edenprobe");
+    SAME(jstr(jpath(o, "suite"), "version"), "0.9.0");
+    t = cJSON_PrintUnformatted(jpath(o, "suite.cases"));
+    HAS(t, "{\"suite\":\"clear\",\"name\":\"clear to opaque red\",\"result\":\"pass\",\"ms\":0.012}");
+    HAS(t, "{\"suite\":\"index\",\"name\":\"an indexed draw\",\"result\":\"crash\"}");
+    HAS(t, "{\"suite\":\"astc\",\"name\":\"a 4x4 block decodes\",\"result\":\"fail\"}");
+    free(t);
+    SAME(jstr(o, "ran_at"), "2026-12-03T23:00:00Z");
+    cJSON_Delete(o);
+
+    /* a person's report has no run; an agent's log with no "run: started" none either, said in the log */
+    m = message(5003, 702, "<@99> main");
+    attach(&m, "game.log", "https://cdn.discordapp.com/50/game.log", (double)strlen(LOG));
+    free(answer_text(respond(&m)));
+    tr_message_free(&m);
+    person = st_by_message(tracer.store, 5003);
+    CHECK(person > 0 && !run_of(person));
+    m = message(5004, 701, "<@99> main");
+    m.bot = 1;
+    attach(&m, "game.log", "https://cdn.discordapp.com/50/game.log", (double)strlen(LOG));
+    log_catch();
+    free(answer_text(respond(&m)));
+    said = log_caught();
+    tr_message_free(&m);
+    unstarted = st_by_message(tracer.store, 5004);
+    CHECK(unstarted > 0 && !run_of(unstarted));
+    want = rei_format("tracer: report #%ld: no run of it for RecompReady, as its log has no \"run: started\" line, so "
+                      "when it ran is not known\n",
+                      unstarted);
+    HAS(said, want);
+    free(want);
+    free(said);
+
+    /* the index: each run whose file is there, the oldest first, with its file's SHA-256 */
+    t = page("api/runs/index.json");
+    index = cJSON_Parse(t);
+    free(t);
+    SAME(jstr(index, "format"), "recomp-runs-index/1");
+    CHECK(cJSON_GetArraySize(jpath(index, "runs")) == 2);
+    {
+        const cJSON* first = cJSON_GetArrayItem(jpath(index, "runs"), 0);
+        char *rel = rei_format("api/runs/tracer-%ld.json", game), *file = page(rel), *url;
+        CHECK(!tr_sha256(file, strlen(file), hex));
+        SAME(jstr(first, "sha256"), hex);
+        url = rei_format("https://reports.example/%s", rel);
+        SAME(jstr(first, "url"), url);
+        CHECK(jstr(first, "sent") && strlen(jstr(first, "sent")) == 20);
+        free(url);
+        free(file);
+        free(rel);
+        t = rei_format("tracer-%ld", probe);
+        SAME(jstr(cJSON_GetArrayItem(jpath(index, "runs"), 1), "id"), t);
+        free(t);
+    }
+    cJSON_Delete(index);
+
+    if (getenv("TRACER_RUNS_OUT")) { /* the files, for RecompReady's pnpm recomp:validate to check by hand */
+        const char* rels[3];
+        char *a = rei_format("api/runs/tracer-%ld.json", game), *b = rei_format("api/runs/tracer-%ld.json", probe);
+        int i;
+        rels[0] = a;
+        rels[1] = b;
+        rels[2] = "api/runs/index.json";
+        for (i = 0; i < 3; ++i) {
+            char* text = page(rels[i]);
+            CHECK(text && !site_write(getenv("TRACER_RUNS_OUT"), strrchr(rels[i], '/') + 1, text, strlen(text)));
+            free(text);
+        }
+        free(a);
+        free(b);
+    }
+    /* a run deleted: its file and its line in the index gone */
+    CHECK(tr_forget(&tracer, 5001));
+    CHECK(!run_of(game));
+    t = page("api/runs/index.json");
+    index = cJSON_Parse(t);
+    free(t);
+    CHECK(cJSON_GetArraySize(jpath(index, "runs")) == 1);
+    cJSON_Delete(index);
+
+    CHECK(tr_forget(&tracer, 5002) && tr_forget(&tracer, 5003) && tr_forget(&tracer, 5004));
+    CHECK(st_agent_remove(tracer.store, 701) == 1);
+    site_set_url(NULL);
+    free(amber);
+}
+
 static int rules_only(void) {
     test_rules();
     fprintf(stderr, "tracer rules: %d of %d checks passed\n", checks - failures, checks);
@@ -5813,6 +5991,7 @@ static void every_test(const char* self_path) {
         test_auto();
         test_agents();
         test_slash();
+        test_runs();
         test_mcp_grep();
         test_mcp_keys();
         test_worker(self_path);
@@ -5875,6 +6054,7 @@ int main(int argc, char** argv) {
             test_auto();
             test_agents();
             test_slash();
+            test_runs();
         }
     } else
         every_test(argv[0]);

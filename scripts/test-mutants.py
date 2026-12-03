@@ -9,7 +9,8 @@ paths outside a home cut, the limits said with their values; the worker's locale
 suite), what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
 worker's answer), and a log sent with no mention in TRACER_AUTO's channels and the agents' reports (report.c,
 message.c and channels.c, test_tracer --auto: what is taken, what is left out, what is said and where, the build an
-agent's report is a run of, and /tracer's answers in command.c). A mutant the tests pass is a rule nothing holds.
+agent's report is a run of, /tracer's answers in command.c, the agents' runs for RecompReady in runs.c). A mutant the
+tests pass is a rule nothing holds.
 Each runs in a copy of the tree in a temporary folder; the checkout is never written.
 
     python3 scripts/test-mutants.py [--root DIR] [--cc CC]
@@ -473,6 +474,18 @@ AUTO = (
         'command.c',
         '    cJSON_AddArrayToObject(cJSON_AddObjectToObject(data, "allowed_mentions"), "parse");',
         '    (void)data;',
+    ),
+    (
+        'a game\'s run goes by its title ID',
+        'runs.c',
+        '        char* key = rei_format("tracer-%.12s", digest);',
+        '        char* key = rei_format("tracer-%s", r->key);',
+    ),
+    (
+        'a run that does not say when it ran is one',
+        'runs.c',
+        '    else if (each_line(log, n, started_line, started), !*started)',
+        '    else if (0)',
     ),
     (
         'an agent\'s hourly limit is a person\'s',

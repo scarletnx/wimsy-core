@@ -238,6 +238,16 @@ why not: a server Tracer was invited to without the `applications.commands` scop
 Discord takes an answer for 3 seconds: a use waits for no report, on a thread of its own with a connection of its own
 to the database.
 
+Each agent's run is also written in [RecompReady](https://recompready.scarletnx.dev)'s open run format, recomp-run/1
+(its `docs/format`), as `api/runs/tracer-<id>.json`, listed with its SHA-256 in `api/runs/index.json`, which RecompReady
+reads to set a pull request's runs beside main's: the build (main, or `pr` and its number, the commit, its day for a
+run of Amberlith), the machine (the system line's system, kernel, processor, threads and memory, the GPU and its
+driver), when it ran (the log's `run: started` line), how long (when the log's lines are stamped), whether it ended
+with a failure, and a run of Amberlith's cases (a timed one in ms) or a game's frames a second (the log's `perf:`
+lines). The game goes by an opaque key, `tracer-` and 12 hex digits of the SHA-256 of its key here, never its title
+ID. A run whose log has no `run: started` line is none, said in the log (`report #12: no run of it for RecompReady, as
+its log has no "run: started" line, so when it ran is not known`); a person's report is none.
+
 A bot's message is taken only from an agent, a webhook's never (anyone with its address posts as it), and Tracer's own
 never. A bot that is no agent is answered nothing, its log line saying whose message it was (`message 4001 in channel
 22: a bot's (user 503), which is no agent, so nothing is answered or kept`). An agent taken off the list is a bot
@@ -421,6 +431,7 @@ Static files, drawn again where a report changes them, and all of them at each s
 | `probe/d/<driver>.html` | a driver, by the ban table's name (`radv`, `nvidia`; `unknown` for the console's reports): its machines, the cases that fail on it, its ban candidates, its runs |
 | `probe/candidates.html` | [what the runs say together](#what-the-runs-say-together): ban candidates with their draft lines, ScarletNX's own failures, regressions |
 | `api/` | the same as JSON: `games.json`, `reports.json`, `r/<id>.json` (a report with its logs' summaries and the notes added later, a run of Amberlith's with its run, its `program` the name its starting note gives); `probe/matrix.json`, `probe/c/<key>.json`, `probe/d/<driver>.json`, `probe/candidates.json`; no Discord id |
+| `api/runs/` | each agent's run, `tracer-<id>.json`, in RecompReady's open run format, recomp-run/1, and `index.json` listing them (recomp-runs-index/1), which RecompReady reads ([An agent's run of a build](#an-agents-run-of-a-build)) |
 | `style.css`, `site.js`, `tracer.svg` | copied from `TRACER_ASSETS` at each start |
 
 The lists filter in the browser (`site.js`: by words, outcome, branch, GPU; kept in the address's `#`) and work

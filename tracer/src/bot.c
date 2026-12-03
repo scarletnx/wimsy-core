@@ -630,6 +630,7 @@ struct discord* tb_start(const char* self_path) {
     if (!(commands = st_open(env.db))) stop("the database %s could not be opened for /tracer", env.db);
     tracer.root = env.site;
     tracer.url = env.url;
+    site_set_url(env.url); /* the agents' runs, for RecompReady, name it */
     tracer.get = tr_fetch;
     { /* the files wait beside the database, never in the site */
         char* db = rei_strdup(env.db);
