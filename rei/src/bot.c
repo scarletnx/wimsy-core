@@ -260,7 +260,8 @@ static void ready(const char* json, size_t size) {
     }
 }
 /* MESSAGE_CREATE: a person's message in a channel the replies answer in waits for its answer; a bot's or a webhook's
-   (a card) never gets one. One with files goes to the other bot too (ev_hands_files), wherever the replies answer */
+   (a card) never gets one. One with files goes to the other bot too (ev_hands_files: a bot's as well, which the
+   other bot takes or not), wherever the replies answer */
 static void take(const char* json, size_t size) {
     EvMessage m;
     int i, here = !env.nchannels;
