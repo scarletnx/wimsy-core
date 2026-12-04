@@ -8,7 +8,7 @@
 #define TR_FILES_H
 #include "tracer.h"
 
-typedef enum { TR_OTHER, TR_LOG, TR_IMAGE, TR_VIDEO } TrKind;
+typedef enum { TR_OTHER, TR_LOG, TR_IMAGE, TR_VIDEO, TR_SAMPLES } TrKind; /* TR_SAMPLES: a run's .csv, an agent's */
 /* by the file's name (.log, .txt, .jsonl, .gz, .zip; .png, .jpg, .jpeg, .webp, .gif, .ppm; .mp4, .m4v, .webm) or
    Discord's content type */
 TrKind tr_kind(const char* name, const char* type);

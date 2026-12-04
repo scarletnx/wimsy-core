@@ -57,7 +57,7 @@ typedef struct {
 
 typedef struct {
     int n;             /* 1, 2... in the report */
-    char kind[8];      /* "log" or "image" */
+    char kind[8];      /* "log", "image", "video", or "samples" (an agent's run's .csv) */
     char *name, *path; /* owned: the attachment's name, the file's name in the report's folder r/<id>/ */
     double bytes;
     char* summary; /* owned: a log's summary (snx_logscan_json), NULL for an image */

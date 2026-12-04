@@ -351,9 +351,14 @@ static int stash(Taken* k, int dirfd, const char* data, size_t n) {
 
 /* what a file of kind may weigh at most, and what it is called in a reply */
 static size_t max_of(TrKind kind) {
-    return kind == TR_LOG ? TR_LOG_MAX : kind == TR_VIDEO ? TR_VIDEO_MAX : TR_IMAGE_MAX;
+    return kind == TR_LOG       ? TR_LOG_MAX
+           : kind == TR_VIDEO   ? TR_VIDEO_MAX
+           : kind == TR_SAMPLES ? TR_SAMPLES_MAX
+                                : TR_IMAGE_MAX;
 }
-static const char* kind_word(TrKind kind) { return kind == TR_LOG ? "log" : kind == TR_VIDEO ? "video" : "screenshot"; }
+static const char* kind_word(TrKind kind) {
+    return kind == TR_LOG ? "log" : kind == TR_VIDEO ? "video" : kind == TR_SAMPLES ? "samples file" : "screenshot";
+}
 /* why a file of kind that weighs bytes is not kept: "it is 30.2 MiB, over the 25 MiB a screenshot may be"; owned */
 static char* too_big(TrKind kind, double bytes) {
     return rei_format("it is %.1f MiB, over the %zu MiB a %s may be", bytes / (1 << 20), max_of(kind) >> 20,
@@ -400,6 +405,7 @@ static const char* full(const Taken* k, TrKind kind) {
     if (kind == TR_LOG && k->logs_had + k->logs >= TR_LOGS) return "a report keeps 3 logs";
     if (kind == TR_VIDEO && k->videos_had + k->videos >= TR_VIDEOS) return "a report keeps 2 videos";
     if (kind == TR_IMAGE && k->images_had + k->images >= TR_IMAGES) return "a report keeps 8 screenshots";
+    if (kind == TR_SAMPLES && k->samples >= TR_SAMPLE_FILES) return "a run keeps 2 samples files";
     return NULL;
 }
 
@@ -565,11 +571,81 @@ static void take_video(Taken* k, int dirfd, const TrAttachment* a, Buf* got) {
     ++k->videos;
 }
 
-/* what a message added, as the reply says it: "1 log, 2 screenshots, 1 video", the videos only when there are */
+/* a run's samples, a CSV of numbers by time, each column named in its first line (t, the seconds, among them): its
+   text kept as it is. Why it is none, NULL when it is one: owned */
+static char* samples_why(const char* text, size_t n) {
+    const char *at = text, *end = text + n;
+    int columns = 0, line = 0, has_t = 0;
+    while (at < end) {
+        const char *nl = memchr(at, '\n', (size_t)(end - at)), *stop = nl ? nl : end;
+        int fields = 0;
+        if (stop > at && stop[-1] == '\r') --stop;
+        ++line;
+        if (line > TR_SAMPLE_ROWS + 1) return rei_format("it has more than %d rows", TR_SAMPLE_ROWS);
+        if (stop == at && !nl) break;
+        while (1) {
+            const char* comma = memchr(at, ',', (size_t)(stop - at));
+            const char* cell_end = comma ? comma : stop;
+            size_t len = (size_t)(cell_end - at), i;
+            ++fields;
+            if (line == 1) {
+                if (!len || len > 64) return rei_format("line 1's column %d has no name of 1 to 64 letters", fields);
+                for (i = 0; i < len; ++i)
+                    if (!isalnum((unsigned char)at[i]) && !strchr("_:.-", at[i]))
+                        return rei_format("line 1's column %d is no name (letters, digits, _ : . -)", fields);
+                has_t |= len == 1 && at[0] == 't';
+            } else if (len) {
+                char cell[64], *cend;
+                if (len >= sizeof cell) return rei_format("line %d's field %d is no number", line, fields);
+                memcpy(cell, at, len);
+                cell[len] = 0;
+                strtod(cell, &cend);
+                if (*cend) return rei_format("line %d's field %d is no number", line, fields);
+            }
+            if (!comma) break;
+            at = comma + 1;
+        }
+        if (line == 1)
+            columns = fields;
+        else if (fields != columns)
+            return rei_format("line %d has %d fields, and line 1 names %d columns", line, fields, columns);
+        at = (nl ? nl : end) + 1;
+    }
+    if (!columns) return rei_strdup("it is empty");
+    if (!has_t) return rei_strdup("line 1 names no column t, the seconds");
+    if (line < 3) return rei_strdup("it has no row of samples");
+    return NULL;
+}
+/* a run's samples, a .csv an agent sent with its new report */
+static void take_samples(Taken* k, int dirfd, const TrAttachment* a, Buf* got) {
+    char* why = samples_why(got->text ? got->text : "", got->len);
+    StFile* f;
+    if (why) {
+        skip(k, a->name, why);
+        free(why);
+        return;
+    }
+    if (stash(k, dirfd, got->text, got->len)) {
+        skip(k, a->name, "it could not be written down");
+        return;
+    }
+    f = &k->files[k->n];
+    f->n = k->base + k->n + 1;
+    strcpy(f->kind, "samples");
+    f->name = rei_strdup(a->name);
+    f->path = rei_format("%d.csv", f->n);
+    f->bytes = (double)got->len;
+    ++k->n;
+    ++k->samples;
+}
+
+/* what a message added, as the reply says it: "1 log, 2 screenshots, 1 video", the videos and the samples only when
+   there are */
 static char* kept(const Taken* k, const char* more) {
-    return rei_format("%d %s, %d %s%s%s", k->logs, k->logs == 1 ? "log" : "logs", k->images,
+    return rei_format("%d %s, %d %s%s%s%s", k->logs, k->logs == 1 ? "log" : "logs", k->images,
                       k->images == 1 ? "screenshot" : "screenshots",
-                      k->videos ? (k->videos == 1 ? ", 1 video" : ", 2 videos") : "", more);
+                      k->videos ? (k->videos == 1 ? ", 1 video" : ", 2 videos") : "",
+                      k->samples ? (k->samples == 1 ? ", 1 samples file" : ", 2 samples files") : "", more);
 }
 
 /* attachment a's kind and the bytes it may have at most */
@@ -601,6 +677,8 @@ void tr_download(Tracer* t, Taken* k, const TrMessage* m, int dirfd, char* why[T
         why[i] = NULL;
         if (kind == TR_OTHER)
             why[i] = rei_strdup("not a log or a screenshot");
+        else if (kind == TR_SAMPLES && !k->agent)
+            why[i] = rei_strdup("a .csv is a run's samples, which Tracer takes with an agent's new report alone");
         else if (no_room(k, a, kind)) /* full before this message: nothing of that kind is downloaded */
             why[i] = rei_strdup(no_room(k, a, kind));
         else if (!from_discord(a->url))
@@ -664,6 +742,8 @@ void tr_read(Taken* k, const TrMessage* m, int dirfd, char* why[TR_FILES]) {
             if (zip_named(a->name)) take_zip_images(k, dirfd, a->name, &got, !logged);
         } else if (kind == TR_VIDEO)
             take_video(k, dirfd, a, &got);
+        else if (kind == TR_SAMPLES)
+            take_samples(k, dirfd, a, &got);
         else
             take_image(k, dirfd, a->name, NULL, &got);
         buf_free(&got);
@@ -1090,6 +1170,7 @@ static cJSON* reported(Tracer* t, const TrMessage* asker, const TrMessage* m, co
     if ((e = disk_full(t, m))) return e;
     if (m->nfiles && (e = limited(t, asker))) return e;
     memset(&k, 0, sizeof k);
+    k.agent = run != NULL;
     if (fetched(t, m, &k)) return unread(&k);
     if (!k.logs) {
         text = k.skipped.len ? rei_format("%s, so no report:\n%s",

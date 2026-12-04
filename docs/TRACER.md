@@ -206,7 +206,10 @@ An agent, a program that runs ScarletNX's builds and sends their logs (a bot, or
 reports as anyone does, with a mention or in `TRACER_AUTO`'s channels; each is the run of one build, said first in its
 words: `main`, or `PR #3197` (`#3197`, `PR 3197` and `PR#3197` too) for a pull request's head, any word after it the
 report's note. The commit is its first log's, which must be ScarletNX's log of the run, sent before its `report.jsonl`
-or any other log:
+or any other log. Beside them, an agent's new report keeps up to 2 `.csv` files of samples over the run (8 MiB and
+100000 rows each at most): numbers by time, each column named in the first line, `t` (seconds) among them, a line's
+fields as many as the first line's; one that is not is named in the reply with why (`bad.csv: line 2 has 2 fields, and
+line 1 names 3 columns`), and a person's `.csv` is not taken:
 
     main, 3 rounds on an RX 9070 XT
     PR #3197 radv, round 2
@@ -243,8 +246,9 @@ Each agent's run is also written in [RecompReady](https://recompready.scarletnx.
 reads to set a pull request's runs beside main's: the build (main, or `pr` and its number, the commit, its day for a
 run of Amberlith), the machine (the system line's system, kernel, processor, threads and memory, the GPU and its
 driver), when it ran (the log's `run: started` line), how long (when the log's lines are stamped), whether it ended
-with a failure, and a run of Amberlith's cases (a timed one in ms) or a game's frames a second (the log's `perf:`
-lines). The game goes by an opaque key, `tracer-` and 12 hex digits of the SHA-256 of its key here, never its title
+with a failure, a run of Amberlith's cases (a timed one in ms) or a game's frames a second (the log's `perf:` lines),
+and from its first samples file the CPU over the run (`cpu_pct` or `process_pct`, and each `thread:<name>` column, a
+thread's) and its memory (`rss_mib`), each by the median step of `t`; a column with an empty field is left out. The game goes by an opaque key, `tracer-` and 12 hex digits of the SHA-256 of its key here, never its title
 ID. A run whose log has no `run: started` line is none, said in the log (`report #12: no run of it for RecompReady, as
 its log has no "run: started" line, so when it ran is not known`); a person's report is none.
 

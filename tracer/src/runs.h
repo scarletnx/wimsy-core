@@ -12,9 +12,11 @@
 
 /* agent report r's run, recomp-run/1: owned, or NULL with why (owned) when it cannot be one (no commit, no "run:
    started" line). files are r's (its first log, files[0], is log, n bytes, read back from the site); p its run of
-   Amberlith, NULL for a game's; url the site's address */
+   Amberlith, NULL for a game's; samples its first samples file (ns bytes; NULL for none), whose t column and its
+   cpu_pct (or process_pct), thread:<name> and rss_mib columns become the run's cpu and memory; url the site's
+   address */
 char* tr_run_json(const StReport* r, const StFile* files, int nfiles, const Probe* p, const char* log, size_t n,
-                  const char* url, char** why);
+                  const char* samples, size_t ns, const char* url, char** why);
 
 typedef struct {
     long report;
