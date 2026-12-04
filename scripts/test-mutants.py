@@ -9,8 +9,8 @@ paths outside a home cut, the limits said with their values; the worker's locale
 suite), what a log holds of a run of Amberlith (tracer/src/probe.c, test_tracer --probe: its starting note, a
 worker's answer), and a log sent with no mention in TRACER_AUTO's channels and the agents' reports (report.c,
 message.c and channels.c, test_tracer --auto: what is taken, what is left out, what is said and where, the build an
-agent's report is a run of, /tracer's answers in command.c, the agents' runs for RecompReady in runs.c). A mutant the
-tests pass is a rule nothing holds.
+agent's report is a run of, /tracer's answers in command.c, the agents' runs for RecompReady in runs.c, where
+/tracer tests says they stand in tests.c and store.c). A mutant the tests pass is a rule nothing holds.
 Each runs in a copy of the tree in a temporary folder; the checkout is never written.
 
     python3 scripts/test-mutants.py [--root DIR] [--cc CC]
@@ -517,6 +517,60 @@ AUTO = (
         'channels.c',
         '    if (!n) {\n        *why = rei_format("TRACER_AUTO=%s: Tracer answers in no channel',
         '    if (0) {\n        *why = rei_format("TRACER_AUTO=%s: Tracer answers in no channel',
+    ),
+    (
+        'tests lists a person\'s report as a run',
+        'store.c',
+        '" FROM reports WHERE agent = 1 AND pr = ? ORDER BY id DESC"',
+        '" FROM reports WHERE pr = ? ORDER BY id DESC"',
+    ),
+    (
+        'tests counts every run of a subject as a round of its newest build',
+        'tests.c',
+        '        if (same(runs[i].commit, seen[j].newest->commit)) ++seen[j].rounds;',
+        '        ++seen[j].rounds;',
+    ),
+    (
+        'tests sets a build with local changes against the head',
+        'tests.c',
+        '    if (strstr(commit, "-dirty")) return',
+        '    if (0) return',
+    ),
+    (
+        'tests says main\'s distance in commits alone',
+        'tests.c',
+        '    else if (days && !day_of(',
+        '    else if (0 && !day_of(',
+    ),
+    (
+        'tests says a commit GitHub does not have as GitHub\'s failure',
+        'tests.c',
+        '        return code == 404 ? rei_format',
+        '        return code == 0 ? rei_format',
+    ),
+    (
+        'tests lists a machine\'s subjects apart when another machine\'s run came between',
+        'tests.c',
+        '            if (!done[j] && same(seen[j].machine, seen[i].machine)) {',
+        '            if (!done[j] && j == i) {',
+    ),
+    (
+        'tests says every subject, past what a message holds',
+        'tests.c',
+        '    for (i = 0; i < nseen && listed < TR_TESTS_LINES; ++i) {',
+        '    for (i = 0; i < nseen; ++i) {',
+    ),
+    (
+        'tests takes a pull request\'s number that is no whole number',
+        'command.c',
+        'v >= 1 && v <= 1e9 && v == (double)(long)v ? (long)v : 0;',
+        'v >= 1 && v <= 1e9 ? (long)v : 0;',
+    ),
+    (
+        'tests answers at once, shown to everyone',
+        'command.c',
+        '        cJSON_AddNumberToObject(cJSON_AddObjectToObject(o, "data"), "flags", EPHEMERAL);',
+        '        (void)o;',
     ),
 )
 

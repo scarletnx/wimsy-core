@@ -44,6 +44,7 @@
 #include "runs.h"
 #include "site.h"
 #include "store.h"
+#include "tests.h"
 #include "titles.h"
 #include "worker.h"
 
@@ -5646,6 +5647,12 @@ static void test_slash(void) {
            "\"user\",\"description\":\"The bot or the person\",\"required\":true}]}");
     HAS(t, "{\"type\":2,\"name\":\"roles\"");
     HAS(t, "{\"type\":8,\"name\":\"role\",\"description\":\"The role\",\"required\":true}");
+    /* tests pr, its one number from 1, and tests main */
+    HAS(t, "{\"type\":2,\"name\":\"tests\"");
+    HAS(t, "{\"type\":4,\"name\":\"number\",\"description\":\"The pull request\",\"required\":true,"
+           "\"min_value\":1}");
+    HAS(t, "{\"type\":1,\"name\":\"main\",\"description\":\"Main's newest runs, machine by machine, against its "
+           "head\"}");
     free(t);
     cJSON_Delete(defined);
     {
@@ -5749,13 +5756,44 @@ static void test_slash(void) {
              "<@&5> is not a role that adds and removes agents, so nothing was removed. No role is one: the server's "
              "owner and Tracer's administrators (TRACER_ADMINS) alone are.");
 
+    /* tests pr and main: their number read as Discord sends an integer, and the answer deferred, to the user alone */
+    {
+        static const char* const tests[] = {"\"pr\",\"options\":[{\"type\":4,\"name\":\"number\",\"value\":4242}]",
+                                            "\"main\"",
+                                            "\"pr\",\"options\":[{\"type\":4,\"name\":\"number\",\"value\":0}]",
+                                            "\"pr\",\"options\":[{\"type\":4,\"name\":\"number\",\"value\":\"12\"}]",
+                                            "\"pr\",\"options\":[{\"type\":4,\"name\":\"number\",\"value\":1.5}]"};
+        static const long want[] = {4242, 0, -1, -1, -1}; /* -1: no use of tests */
+        size_t i;
+        for (i = 0; i < sizeof tests / sizeof *tests; ++i) {
+            char* json = rei_format("{\"id\":\"9000\",\"type\":2,\"token\":\"t\",\"guild_id\":\"33\",\"channel_id\":"
+                                    "\"22\",\"member\":{\"user\":{\"id\":\"9\"},\"roles\":[]},\"data\":{\"name\":"
+                                    "\"tracer\",\"options\":[{\"type\":2,\"name\":\"tests\",\"options\":[{\"type\":1,"
+                                    "\"name\":%s}]}]}}",
+                                    tests[i]);
+            cJSON* e;
+            CHECK(tr_slash_of(json, strlen(json), &use));
+            if (want[i] < 0)
+                CHECK(use.group == TR_SLASH_UNKNOWN);
+            else {
+                CHECK(use.group == TR_SLASH_TESTS && use.pr == want[i] &&
+                      use.verb == (want[i] ? TR_SLASH_PR : TR_SLASH_MAIN));
+                e = tr_slash_answer(tracer.store, &use, 0, NULL, 0, 1796256000.0);
+                CHECK(jnum(e, "type") == 5 && jnum(jpath(e, "data"), "flags") == 64);
+                cJSON_Delete(e);
+            }
+            tr_slash_free(&use);
+            free(json);
+        }
+    }
+
     /* a command Tracer does not have, one with no user, and a direct message */
     slash_is("agents", "purge", "", NULL, 1, "", 1, 1,
-             "Tracer has no `/tracer agents purge`: it has `/tracer agents add`, `remove` and `list`, and `/tracer "
-             "roles add`, `remove` and `list`.");
+             "Tracer has no `/tracer agents purge`: it has `/tracer agents add`, `remove` and `list`, `/tracer roles "
+             "add`, `remove` and `list`, and `/tracer tests pr <number>` and `/tracer tests main`.");
     slash_is("agents", "add", "", NULL, 1, "", 1, 1,
-             "Tracer has no `/tracer agents add`: it has `/tracer agents add`, `remove` and `list`, and `/tracer roles "
-             "add`, `remove` and `list`.");
+             "Tracer has no `/tracer agents add`: it has `/tracer agents add`, `remove` and `list`, `/tracer roles "
+             "add`, `remove` and `list`, and `/tracer tests pr <number>` and `/tracer tests main`.");
     {
         const char* dm = "{\"id\":\"1\",\"type\":2,\"token\":\"t\",\"channel_id\":\"3\",\"user\":{\"id\":\"8\"},"
                          "\"data\":{\"name\":\"tracer\",\"options\":[{\"type\":2,\"name\":\"agents\",\"options\":[{"
@@ -5767,6 +5805,183 @@ static void test_slash(void) {
         cJSON_Delete(e);
         tr_slash_free(&use);
     }
+}
+
+/* /tracer tests (tests.h): where a pull request's runs and main's stand, GitHub answered by fixtures */
+#define HEAD_PR   "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"
+#define HEAD_MAIN "0123456789abcdef0123456789abcdef01234567"
+static int tests_pulls_status = 200, tests_asked;
+static void tests_github(void* ctx, const char* method, const char* url, const char* body, const char* etag,
+                         RgAnswer* out) {
+    const char* path = url + strlen("https://api.github.com/");
+    (void)ctx;
+    (void)body;
+    memset(out, 0, sizeof *out);
+    ++tests_asked;
+    CHECK(!strcmp(method, "GET"));
+    if (etag && !strcmp(etag, "\"kept\"")) { /* asked again: unchanged */
+        out->status = 304;
+        return;
+    }
+    out->etag = rei_strdup("\"kept\"");
+    out->status = 200;
+    if (!strcmp(path, "repos/o/r/pulls/4242")) {
+        out->status = tests_pulls_status;
+        out->body =
+            rei_strdup(tests_pulls_status == 200
+                           ? "{\"title\":\"Draw setup\",\"state\":\"open\",\"merged_at\":null,\"head\":{\"sha\":"
+                             "\"" HEAD_PR "\"}}"
+                           : "{\"message\":\"API rate limit exceeded\"}");
+    } else if (!strcmp(path, "repos/o/r/commits/main"))
+        out->body =
+            rei_strdup("{\"sha\":\"" HEAD_MAIN "\",\"commit\":{\"committer\":{\"date\":\"2026-12-03T10:00:00Z\"}}}");
+    else if (!strcmp(path, "repos/o/r/compare/1234abc..." HEAD_PR))
+        out->body = rei_strdup("{\"status\":\"ahead\",\"ahead_by\":3,\"behind_by\":0}");
+    else if (!strcmp(path, "repos/o/r/compare/aaaaaaa..." HEAD_MAIN))
+        out->body = rei_strdup("{\"status\":\"ahead\",\"ahead_by\":12,\"behind_by\":0,\"base_commit\":{\"commit\":{"
+                               "\"committer\":{\"date\":\"2026-11-30T23:00:00Z\"}}}}");
+    else if (!strcmp(path, "repos/o/r/compare/ccccccc..." HEAD_MAIN))
+        out->body = rei_strdup("{\"status\":\"diverged\",\"ahead_by\":1,\"behind_by\":2,\"base_commit\":{\"commit\":{"
+                               "\"committer\":{\"date\":\"2026-12-02T23:00:00Z\"}}}}");
+    else {
+        out->status = 404;
+        out->body = rei_strdup("{\"message\":\"Not Found\"}");
+        free(out->etag);
+        out->etag = NULL;
+    }
+}
+/* an agent's report (agent 1) of pull request pr (0: main), or another's (agent 0) */
+static void tests_report(Store* st, int agent, long pr, const char* key, const char* title, const char* commit,
+                         const char* system, double ago_s) {
+    static u64 message = 8000;
+    StReport r;
+    memset(&r, 0, sizeof r);
+    r.when = now_is - ago_s;
+    r.message = ++message; /* a report is its message's */
+    r.poster = 700;
+    r.key = (char*)key;
+    r.title = (char*)title;
+    r.named = 1;
+    r.commit = (char*)commit;
+    r.system = (char*)system;
+    r.gpu = (char*)"Some GPU 3000";
+    r.driver = (char*)"Mesa 26.2.6";
+    r.agent = agent;
+    r.pr = pr;
+    CHECK(!st_add(st, &r, NULL, 0));
+}
+static char* tests_said(Store* st, Rg* g, long pr) {
+    cJSON* e = tr_tests_answer(st, g, "o/r", pr, "https://reports.example", now_is);
+    const cJSON* embed = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(e, "embeds"), 0);
+    char* text = rei_format("%s\n%s\n%s", jstr(embed, "title"), jstr(embed, "url"), jstr(embed, "description"));
+    CHECK(cJSON_IsArray(jpath(e, "allowed_mentions.parse")) && !cJSON_GetArraySize(jpath(e, "allowed_mentions.parse")));
+    cJSON_Delete(e);
+    return text;
+}
+static void test_tests(void) {
+    static const char a[] = "'Some Linux' (Linux 6.1.0), Some CPU 9000", b[] = "'Other' (FreeBSD 16.0), Other CPU";
+    char *path = at("tests.db"), *t;
+    Store* st = st_open(path);
+    Rg g;
+    long first;
+    int i;
+    CHECK(st != NULL);
+    if (!st) return;
+    rg_init(&g, "o/r", "", tests_github, NULL);
+
+    /* none yet: said, and GitHub not asked */
+    t = tests_said(st, &g, 4242);
+    SAME(t,
+         "Pull request #4242: its runs\nhttps://recompready.scarletnx.dev/pr/scarletnx/4242\nNo agent has sent a run "
+         "of this pull request yet: an agent's log whose message says `PR #<number>` is one.");
+    free(t);
+    CHECK(tests_asked == 0);
+
+    /* the reports as they came, the oldest first */
+    tests_report(st, 1, 0, "game-1", "Some Game", "ccccccc", b, 3 * 86400);
+    tests_report(st, 1, 0, "amberlith", "amberlith", "aaaaaaa", a, 2 * 86400);
+    tests_report(st, 1, 4242, "game-1", "Some Game", "1234abc-dirty", b, 200000);
+    tests_report(st, 1, 4242, "amberlith", "amberlith", "bbbbbbb", b, 90000);
+    tests_report(st, 1, 4242, "amberlith", "amberlith", "1234abc", a, 10800);
+    tests_report(st, 1, 4242, "amberlith", "amberlith", "1234abc", a, 7200);
+    tests_report(st, 1, 4242, "game-1", "Some Game", "9f8e7d6", a, 600);
+    tests_report(st, 1, 4241, "amberlith", "amberlith", "1234abc", a, 60); /* another pull request's */
+    tests_report(st, 0, 0, "game-1", "Some Game", "ddddddd", a, 30);       /* a person's report: no run */
+    first = 1;
+
+    /* the pull request: each machine, each subject's newest run against its head, the oldest machine last */
+    t = tests_said(st, &g, 4242);
+    SAME(t,
+         "Pull request #4242: its runs\nhttps://recompready.scarletnx.dev/pr/scarletnx/4242\nIts head is `9f8e7d6`, "
+         "\"Draw setup\" (open). Each machine, each subject's newest run against it:\n"
+         "**'Some Linux' (Linux 6.1.0), Some CPU 9000, Some GPU 3000 (Mesa 26.2.6)**\n"
+         "- Some Game: 1 run, 1 of its newest build; the newest [#7](https://reports.example/r/7/) 10 min ago, build "
+         "`9f8e7d6`, the head\n"
+         "- amberlith: 2 runs, 2 of its newest build; the newest [#6](https://reports.example/r/6/) 2 h ago, build "
+         "`1234abc`, 3 commits behind the head\n"
+         "**'Other' (FreeBSD 16.0), Other CPU, Some GPU 3000 (Mesa 26.2.6)**\n"
+         "- amberlith: 1 run, 1 of its newest build; the newest [#4](https://reports.example/r/4/) 25 h ago, build "
+         "`bbbbbbb`, a commit o/r does not have\n"
+         "- Some Game: 1 run, 1 of its newest build; the newest [#3](https://reports.example/r/3/) 2 days ago, build "
+         "`1234abc-dirty`, with local changes: not set against the head");
+    free(t);
+
+    /* main: its newest runs, in commits and days behind main's head; a person's report is none */
+    t = tests_said(st, &g, 0);
+    SAME(t,
+         "main: its newest runs\nhttps://recompready.scarletnx.dev/pr\nmain's head is `0123456`. Each machine, each "
+         "subject's newest run against it:\n"
+         "**'Some Linux' (Linux 6.1.0), Some CPU 9000, Some GPU 3000 (Mesa 26.2.6)**\n"
+         "- amberlith: 1 run, 1 of its newest build; the newest [#2](https://reports.example/r/2/) 2 days ago, build "
+         "`aaaaaaa`, 12 commits and 3 days behind the head\n"
+         "**'Other' (FreeBSD 16.0), Other CPU, Some GPU 3000 (Mesa 26.2.6)**\n"
+         "- Some Game: 1 run, 1 of its newest build; the newest [#1](https://reports.example/r/1/) 3 days ago, build "
+         "`ccccccc`, 1 commit and 1 day behind the head, off its line");
+    free(t);
+
+    /* asked again: each answer kept, GitHub says it is unchanged */
+    i = (int)g.unchanged;
+    t = tests_said(st, &g, 0);
+    free(t);
+    CHECK(g.unchanged == i + 3); /* main's head and two comparisons */
+
+    /* GitHub saying no head: the runs listed all the same, and why they are not set against it */
+    rg_free(&g);
+    rg_init(&g, "o/r", "", tests_github, NULL);
+    tests_pulls_status = 403;
+    t = tests_said(st, &g, 4242);
+    HAS(t, "\nGitHub did not say the pull request's head (it answered 403): the runs are not set against it.\n");
+    HAS(t, "build `1234abc`\n");
+    free(t);
+    tests_pulls_status = 200;
+    t = tests_said(st, NULL, 4242);
+    HAS(t, "\nGitHub did not say the pull request's head (no answer): the runs are not set against it.\n");
+    free(t);
+
+    /* past TR_TESTS_LINES subjects, the rest counted */
+    for (i = 0; i < TR_TESTS_LINES + 3; ++i) {
+        char key[32];
+        snprintf(key, sizeof key, "game-%d", 100 + i);
+        tests_report(st, 1, 77, key, key, "1234abc", a, 100 + i);
+    }
+    t = tests_said(st, NULL, 77);
+    HAS(t, "\n3 more not listed.");
+    free(t);
+    /* past the bytes a message holds, the last lines cut, counted */
+    for (i = 0; i < TR_TESTS_LINES; ++i) {
+        char key[32], title[301];
+        snprintf(key, sizeof key, "long-%d", i);
+        memset(title, 'x', 300);
+        title[300] = 0;
+        tests_report(st, 1, 78, key, title, "1234abc", a, 100 + i);
+    }
+    t = tests_said(st, NULL, 78);
+    HAS(t, " more lines cut: a message holds 4000 bytes here.");
+    free(t);
+    (void)first;
+    rg_free(&g);
+    st_close(st);
+    free(path);
 }
 
 /* the agents' runs in recomp-run/1, for RecompReady (runs.h): a game's, a run of Amberlith's, the index, and what
@@ -5991,6 +6206,7 @@ static void every_test(const char* self_path) {
         test_auto();
         test_agents();
         test_slash();
+        test_tests();
         test_runs();
         test_mcp_grep();
         test_mcp_keys();
@@ -6054,6 +6270,7 @@ int main(int argc, char** argv) {
             test_auto();
             test_agents();
             test_slash();
+            test_tests();
             test_runs();
         }
     } else
