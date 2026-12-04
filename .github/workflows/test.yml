@@ -27,6 +27,7 @@ jobs:
       - run: python3 scripts/test-check-docs.py
       - run: python3 scripts/check-docs.py
       - run: sh scripts/test-check-theme.sh
+      - run: python3 scripts/test-sws-back.py
       - run: sh scripts/check-theme.sh
 
   gateway:

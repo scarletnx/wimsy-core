@@ -9,8 +9,8 @@
 * [Adding a theme](#adding-a-theme)
 * [Putting it in place](#putting-it-in-place)
 
-The Tracer site (issues.scarletnx.dev), the forge (git.scarletnx.dev) and the status page (status.scarletnx.dev) wear
-SWS's themes: Sepia, Wimsy and Fuddles, each in Auto (the system's light or dark), Light and Dark, and Default, dark
+The Tracer site (issues.scarletnx.dev), the forge (git.scarletnx.dev), the status page (status.scarletnx.dev) and
+RecompReady (recompready.scarletnx.dev) wear SWS's themes: Sepia, Wimsy and Fuddles, each in Auto (the system's light or dark), Light and Dark, and Default, dark
 only. SWS, the Simple Wimsy Style, and the colours are wimsy-dist's (`docs/SWS.md`, `themes/palettes.toml`); this
 repository takes the files its `themes/theme.py` makes. Sepia in Auto is what a reader sees until they pick.
 
@@ -32,6 +32,7 @@ repository takes the files its `themes/theme.py` makes. Sepia in Auto is what a 
 | `dist/status/sws/<theme>.css.in` | the status page's custom.css in each theme; `render.sh` makes `.css` | theme.py |
 | `dist/status/nginx.conf.in` | the status jail's nginx: Gatus behind it, custom.css as the reader picked, the picker | by hand; `render.sh` makes `nginx.conf` |
 | `scripts/check-theme.sh` | every piece above naming the same themes, the rules taking only roles | CI |
+| `scripts/test-sws-back.py` | the picker's way back: which pages' readers it returns to, and which go to the first page | CI |
 
 ## The picker
 
@@ -41,7 +42,7 @@ that is none of those reads as Sepia and Auto. Default has no light, so it ignor
 
 - **Setting it**: every picker's link goes to `https://issues.scarletnx.dev/sws/<theme>` or `/sws/<mode>`. The Tracer
   site's nginx sets the cookie and sends the reader back to the page the link was on (its `Referer`) when that page is
-  on git., status. or issues.scarletnx.dev, else to the site's first page. The links ask for that `Referer`
+  on git., status., issues. or recompready.scarletnx.dev, else to the site's first page. The links ask for that `Referer`
   (`referrerpolicy`); a theme or mode it does not know is a 404. No script runs anywhere.
 - **Tracer**: `style.css` and `tracer.svg` are the same addresses for every reader, and nginx gives each the file of
   their pick from `/usr/local/share/tracer/sws`, marked `Cache-Control: private, no-cache` and `Vary: Cookie` so
@@ -64,6 +65,11 @@ that is none of those reads as Sepia and Auto. Default has no light, so it ignor
   address into the page as JSON: `@WIMSY_URL_JSON@`, which `render.sh` makes), and puts the picker right after the
   page's `<body>` (nginx's `sub_filter`), each theme with its Wimsy from the Tracer site. The page has no mode links:
   Gatus's own button switches light and dark.
+
+- **RecompReady** (its own repository): `scripts/sws/sync.sh` copies each `tracer/site/sws/<id>.css` into its
+  `src/features/sws/shared/themes.ts`, every role renamed `--sws-<role>` beside the app's own tokens, and its
+  `/sws/theme.css` gives the pick's, marked as Tracer's are; its tokens take the roles, and its picker is the same
+  drop-down with the same links. A theme added here reaches it when that script runs again.
 
 ## Adding a theme
 
