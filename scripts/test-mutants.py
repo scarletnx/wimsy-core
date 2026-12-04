@@ -555,10 +555,16 @@ AUTO = (
         '            if (!done[j] && j == i) {',
     ),
     (
-        'tests says every subject, past what a message holds',
+        'tests goes on to the next machine past what a message holds',
         'tests.c',
         '    for (i = 0; i < nseen && listed < TR_TESTS_LINES; ++i) {',
         '    for (i = 0; i < nseen; ++i) {',
+    ),
+    (
+        'tests says every subject of a machine, past what a message holds',
+        'tests.c',
+        '        for (j = i; j < nseen && listed < TR_TESTS_LINES; ++j)',
+        '        for (j = i; j < nseen; ++j)',
     ),
     (
         'tests takes a pull request\'s number that is no whole number',

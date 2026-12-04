@@ -5900,6 +5900,7 @@ static void test_tests(void) {
     /* the reports as they came, the oldest first */
     tests_report(st, 1, 0, "game-1", "Some Game", "ccccccc", b, 3 * 86400);
     tests_report(st, 1, 0, "amberlith", "amberlith", "aaaaaaa", a, 2 * 86400);
+    tests_report(st, 1, 4242, "amberlith", "amberlith", "0aa0aa0", a, 250000); /* an older build's */
     tests_report(st, 1, 4242, "game-1", "Some Game", "1234abc-dirty", b, 200000);
     tests_report(st, 1, 4242, "amberlith", "amberlith", "bbbbbbb", b, 90000);
     tests_report(st, 1, 4242, "amberlith", "amberlith", "1234abc", a, 10800);
@@ -5915,14 +5916,14 @@ static void test_tests(void) {
          "Pull request #4242: its runs\nhttps://recompready.scarletnx.dev/pr/scarletnx/4242\nIts head is `9f8e7d6`, "
          "\"Draw setup\" (open). Each machine, each subject's newest run against it:\n"
          "**'Some Linux' (Linux 6.1.0), Some CPU 9000, Some GPU 3000 (Mesa 26.2.6)**\n"
-         "- Some Game: 1 run, 1 of its newest build; the newest [#7](https://reports.example/r/7/) 10 min ago, build "
+         "- Some Game: 1 run, 1 of its newest build; the newest [#8](https://reports.example/r/8/) 10 min ago, build "
          "`9f8e7d6`, the head\n"
-         "- amberlith: 2 runs, 2 of its newest build; the newest [#6](https://reports.example/r/6/) 2 h ago, build "
+         "- amberlith: 3 runs, 2 of its newest build; the newest [#7](https://reports.example/r/7/) 2 h ago, build "
          "`1234abc`, 3 commits behind the head\n"
          "**'Other' (FreeBSD 16.0), Other CPU, Some GPU 3000 (Mesa 26.2.6)**\n"
-         "- amberlith: 1 run, 1 of its newest build; the newest [#4](https://reports.example/r/4/) 25 h ago, build "
+         "- amberlith: 1 run, 1 of its newest build; the newest [#5](https://reports.example/r/5/) 25 h ago, build "
          "`bbbbbbb`, a commit o/r does not have\n"
-         "- Some Game: 1 run, 1 of its newest build; the newest [#3](https://reports.example/r/3/) 2 days ago, build "
+         "- Some Game: 1 run, 1 of its newest build; the newest [#4](https://reports.example/r/4/) 2 days ago, build "
          "`1234abc-dirty`, with local changes: not set against the head");
     free(t);
 
@@ -5958,14 +5959,17 @@ static void test_tests(void) {
     HAS(t, "\nGitHub did not say the pull request's head (no answer): the runs are not set against it.\n");
     free(t);
 
-    /* past TR_TESTS_LINES subjects, the rest counted */
+    /* past TR_TESTS_LINES subjects, the rest counted, another machine's too */
+    tests_report(st, 1, 77, "game-99", "game-99", "1234abc", b, 1000);
     for (i = 0; i < TR_TESTS_LINES + 3; ++i) {
         char key[32];
         snprintf(key, sizeof key, "game-%d", 100 + i);
         tests_report(st, 1, 77, key, key, "1234abc", a, 100 + i);
     }
     t = tests_said(st, NULL, 77);
-    HAS(t, "\n3 more not listed.");
+    HAS(t, "game-103: 1 run,"); /* the newest first: game-102 and older go */
+    CHECK(!strstr(t, "game-102:") && !strstr(t, "'Other'"));
+    HAS(t, "\n4 more not listed.");
     free(t);
     /* past the bytes a message holds, the last lines cut, counted */
     for (i = 0; i < TR_TESTS_LINES; ++i) {
