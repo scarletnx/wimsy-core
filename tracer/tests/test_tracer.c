@@ -367,6 +367,7 @@ static void test_build_of(void) {
 
 static void test_kind_and_text(void) {
     char* t;
+    CHECK(tr_kind("mem.csv", "") == TR_SAMPLES && tr_kind("samples", "text/csv") == TR_SAMPLES); /* an agent's */
     CHECK(tr_kind("game.LOG", "") == TR_LOG);
     CHECK(tr_kind("game.log.gz", "") == TR_LOG);
     CHECK(tr_kind("logs.zip", "application/zip") == TR_LOG);
@@ -2927,6 +2928,29 @@ static void test_worker(const char* self_path) {
         free(log);
     }
     CHECK(waiting_files() == 0);
+    { /* an agent's run through the worker: its .csv of samples taken beside its log, checked as the worker answers it */
+        static const char csv[] = "t,rss_mib,cpu_pct\n0.5,129.7,97.7\n1.0,135.1,101.3\n";
+        serve_file("https://cdn.discordapp.com/8/mem.csv", csv, strlen(csv));
+        CHECK(st_agent_add(tracer.store, 132, now_is, 464) == 1);
+        m = message(7002, 132, "<@99> main");
+        m.bot = 1;
+        attach(&m, "game.log", "https://cdn.discordapp.com/8/game.log", 10);
+        attach(&m, "mem.csv", "https://cdn.discordapp.com/8/mem.csv", 10);
+        t = answer_text(respond(&m));
+        HAS(t, "1 log, 0 screenshots, 1 samples file");
+        free(t);
+        tr_message_free(&m);
+        id = st_by_message(tracer.store, 7002);
+        {
+            char* rel = rei_format("r/%ld/2.csv", id);
+            p = page(rel);
+            SAME(p, csv);
+            free(p);
+            free(rel);
+        }
+        CHECK(tr_forget(&tracer, 7002) && st_agent_remove(tracer.store, 132) == 1);
+        CHECK(waiting_files() == 0);
+    }
     { /* a Share Log zip through the worker, shut in its folder: its names flagged UTF-8 as miniz writes them, a game's
          folder and a screenshot named with an accent, read in the UTF-8 locale it made before it shut itself in */
         static char zip[1 << 16];
@@ -5845,6 +5869,50 @@ static void test_runs(void) {
     SAME(jstr(jpath(o, "source"), "log"), t);
     free(t);
     cJSON_Delete(o);
+
+    /* an agent's game run with its samples: kept as the run's, on its page, its CPU and memory over the run */
+    {
+        static const char csv[] = "t,rss_mib,cpu_pct,thread:main,thread:gpu\n0.5,129.7,97.7,95.1,2.6\n"
+                                  "1.0,135.1,101.3,98.0,3.3\n1.5,140.2,100.9,97.2,3.7\n";
+        static const char bad[] = "t,rss_mib,cpu_pct\n0.5,129.7\n";
+        long sampled;
+        char* p;
+        serve("https://cdn.discordapp.com/50/mem.csv", csv, strlen(csv));
+        serve("https://cdn.discordapp.com/50/bad.csv", bad, strlen(bad));
+        m = message(5005, 701, "<@99> main");
+        m.bot = 1;
+        attach(&m, "played.log", "https://cdn.discordapp.com/50/played.log", (double)strlen(played));
+        attach(&m, "mem.csv", "https://cdn.discordapp.com/50/mem.csv", (double)strlen(csv));
+        attach(&m, "bad.csv", "https://cdn.discordapp.com/50/bad.csv", (double)strlen(bad));
+        t = answer_text(respond(&m));
+        HAS(t, "1 log, 0 screenshots, 1 samples file");
+        HAS(t, "bad.csv: line 2 has 2 fields, and line 1 names 3 columns");
+        free(t);
+        tr_message_free(&m);
+        sampled = st_by_message(tracer.store, 5005);
+        o = run_of(sampled);
+        t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "cpu"));
+        SAME(t, "{\"interval_s\":0.5,\"process_pct\":[97.7,101.3,100.9],\"threads\":{\"main\":[95.1,98,97.2],"
+                "\"gpu\":[2.6,3.3,3.7]}}");
+        free(t);
+        t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "memory"));
+        SAME(t, "{\"interval_s\":0.5,\"rss_mib\":[129.7,135.1,140.2]}");
+        free(t);
+        cJSON_Delete(o);
+        p = agent_page(sampled, "r/%ld/index.html");
+        HAS(p, "<h2>Samples</h2>");
+        HAS(p, "download=\"mem.csv\">mem.csv</a>");
+        free(p);
+        /* a person's .csv is no run's samples */
+        m = message(5006, 702, "<@99>");
+        attach(&m, "played.log", "https://cdn.discordapp.com/50/played.log", (double)strlen(played));
+        attach(&m, "mem.csv", "https://cdn.discordapp.com/50/mem.csv", (double)strlen(csv));
+        t = answer_text(respond(&m));
+        HAS(t, "mem.csv: a .csv is a run's samples, which Tracer takes with an agent's new report alone");
+        free(t);
+        tr_message_free(&m);
+        CHECK(tr_forget(&tracer, 5005) && tr_forget(&tracer, 5006));
+    }
 
     /* an agent's run of Amberlith: its cases, a timed one in ms, a crash as a crash; main, the commit's day */
     m = message(5002, 701, "<@99> main");

@@ -476,6 +476,18 @@ AUTO = (
         '    (void)data;',
     ),
     (
+        'a person\'s .csv is taken as samples',
+        'report.c',
+        '        else if (kind == TR_SAMPLES && !k->agent)',
+        '        else if (0)',
+    ),
+    (
+        'samples whose lines have other numbers of fields are kept',
+        'report.c',
+        '        else if (fields != columns)',
+        '        else if (0)',
+    ),
+    (
         'a game\'s run goes by its title ID',
         'runs.c',
         '        char* key = rei_format("tracer-%.12s", digest);',

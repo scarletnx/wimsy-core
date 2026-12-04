@@ -14,10 +14,12 @@
 
 /* the files a message brought, taken: each in the folder dir until it is written into the site */
 typedef struct {
-    StFile files[TR_LOGS + TR_IMAGES + TR_VIDEOS];
-    char* taken[TR_LOGS + TR_IMAGES + TR_VIDEOS]; /* owned: where each file waits, in dir; NULL once in the site */
+    StFile files[TR_LOGS + TR_IMAGES + TR_VIDEOS + TR_SAMPLE_FILES];
+    char* taken[TR_LOGS + TR_IMAGES + TR_VIDEOS + TR_SAMPLE_FILES]; /* owned: where each file waits, in dir; NULL once
+                                                                       in the site */
     char* dir; /* owned: a folder of its own in Tracer's work, NULL before it is made */
-    int n, logs, images, videos;
+    int n, logs, images, videos, samples;
+    int agent; /* the files are an agent's new report's: a .csv of samples is taken (TR_SAMPLES) */
     int base, logs_had, images_had, videos_had; /* a report's last file number, its logs, screenshots and videos, before
                                                    these */
     cJSON* first;                               /* the first log's summary */

@@ -733,6 +733,23 @@ char* site_report_html(const StReport* r, const StFile* files, int nfiles, const
         }
         buf_add(&b, "</div>\n</section>\n");
     }
+    for (i = 0; i < nfiles && strcmp(files[i].kind, "samples"); ++i) continue;
+    if (i < nfiles) { /* an agent's run's samples over the run, to download */
+        buf_add(&b, "<section>\n<h2>Samples</h2>\n<ul>\n");
+        for (i = 0; i < nfiles; ++i) {
+            if (strcmp(files[i].kind, "samples")) continue;
+            buf_add(&b, "<li><a href=\"");
+            esc(&b, files[i].path);
+            buf_add(&b, "\" download=\"");
+            esc(&b, files[i].name);
+            buf_add(&b, "\">");
+            esc(&b, files[i].name);
+            buf_add(&b, "</a> ");
+            bytes(&b, files[i].bytes);
+            buf_add(&b, "</li>\n");
+        }
+        buf_add(&b, "</ul>\n</section>\n");
+    }
     for (i = 0; i < nfiles; ++i)
         if (!strcmp(files[i].kind, "log")) log_section(&b, &files[i]);
     foot(&b);
@@ -969,18 +986,25 @@ static char* read_whole(const char* root, const char* rel, size_t* n) {
 /* agent report r's run in recomp-run/1, api/runs/tracer-<id>.json, written or, when it cannot be one, gone with why
    in the log. 0, or -1 */
 static int run_file(const char* root, const StReport* r, const StFile* files, int nfiles, const Probe* probe) {
-    char *rel = rei_format("api/runs/tracer-%ld.json", r->id), *log = NULL, *json = NULL, *why = NULL, *path;
-    size_t n = 0;
-    int done = 0;
+    char *rel = rei_format("api/runs/tracer-%ld.json", r->id), *log = NULL, *json = NULL, *why = NULL, *path,
+         *samples = NULL;
+    size_t n = 0, ns = 0;
+    int done = 0, i;
     if (nfiles) {
         char* first = rei_format("r/%ld/%s", r->id, files[0].path);
         log = read_whole(root, first, &n);
         free(first);
     }
+    for (i = 0; i < nfiles && !samples; ++i) /* its first samples file: the CPU and memory over the run */
+        if (!strcmp(files[i].kind, "samples")) {
+            char* at = rei_format("r/%ld/%s", r->id, files[i].path);
+            samples = read_whole(root, at, &ns);
+            free(at);
+        }
     if (!log)
         why = rei_strdup("its first log could not be read back from the site");
     else
-        json = tr_run_json(r, files, nfiles, probe, log, n, g_site_url, &why);
+        json = tr_run_json(r, files, nfiles, probe, log, n, samples, ns, g_site_url, &why);
     if (json)
         done = site_write(root, rel, json, strlen(json));
     else {
@@ -992,6 +1016,7 @@ static int run_file(const char* root, const StReport* r, const StFile* files, in
     free(json);
     free(why);
     free(log);
+    free(samples);
     free(rel);
     return done;
 }

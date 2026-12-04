@@ -157,8 +157,103 @@ static int hex_commit(const char* s) {
     return 1;
 }
 
+/* ---- the samples: a CSV by time, named in its first line ---- */
+
+typedef struct {
+    char name[72];
+    cJSON* values; /* owned: the column's numbers, NULL once a field of it is empty (the column left out) */
+} Column;
+
+/* the samples' columns into the run's cpu and memory, each a series by its interval (the median step of t) */
+static void samples_into(cJSON* o, const char* text, size_t n) {
+    Column cols[64];
+    int ncols = 0, row = 0, i, t = -1;
+    const char *at = text, *end = text + n;
+    memset(cols, 0, sizeof cols);
+    while (at < end) {
+        const char *nl = memchr(at, '\n', (size_t)(end - at)), *stop = nl ? nl : end;
+        int field = 0;
+        if (stop > at && stop[-1] == '\r') --stop;
+        if (stop == at) {
+            at = (nl ? nl : end) + 1;
+            continue;
+        }
+        while (field < 64) {
+            const char* comma = memchr(at, ',', (size_t)(stop - at));
+            const char* cell_end = comma ? comma : stop;
+            size_t len = (size_t)(cell_end - at);
+            if (!row) {
+                if (len < sizeof cols[field].name) {
+                    memcpy(cols[field].name, at, len);
+                    cols[field].values = cJSON_CreateArray();
+                }
+                ++ncols;
+            } else if (field < ncols && cols[field].values) {
+                char cell[64];
+                if (!len || len >= sizeof cell) { /* an empty field: the column is no series */
+                    cJSON_Delete(cols[field].values);
+                    cols[field].values = NULL;
+                } else {
+                    memcpy(cell, at, len);
+                    cell[len] = 0;
+                    cJSON_AddItemToArray(cols[field].values, cJSON_CreateNumber(strtod(cell, NULL)));
+                }
+            }
+            ++field;
+            if (!comma) break;
+            at = comma + 1;
+        }
+        ++row;
+        at = (nl ? nl : end) + 1;
+    }
+    for (i = 0; i < ncols; ++i)
+        if (!strcmp(cols[i].name, "t")) t = i;
+    if (t >= 0 && cols[t].values && cJSON_GetArraySize(cols[t].values) >= 2) {
+        int k, m = cJSON_GetArraySize(cols[t].values) - 1, process = -1, rss = -1;
+        double *steps = malloc(sizeof *steps * (size_t)m), step;
+        for (k = 0; k < m; ++k)
+            steps[k] = cJSON_GetArrayItem(cols[t].values, k + 1)->valuedouble -
+                       cJSON_GetArrayItem(cols[t].values, k)->valuedouble;
+        for (k = 1; k < m; ++k) { /* insertion sort: a median of the steps */
+            double v = steps[k];
+            int j = k - 1;
+            while (j >= 0 && steps[j] > v) {
+                steps[j + 1] = steps[j];
+                --j;
+            }
+            steps[j + 1] = v;
+        }
+        step = steps[m / 2];
+        free(steps);
+        for (i = 0; i < ncols; ++i) {
+            if (!cols[i].values) continue;
+            if (!strcmp(cols[i].name, "cpu_pct") || !strcmp(cols[i].name, "process_pct")) process = i;
+            if (!strcmp(cols[i].name, "rss_mib")) rss = i;
+        }
+        if (step > 0 && process >= 0) {
+            cJSON *cpu = cJSON_AddObjectToObject(o, "cpu"), *threads = NULL;
+            cJSON_AddNumberToObject(cpu, "interval_s", step);
+            cJSON_AddItemToObject(cpu, "process_pct", cols[process].values);
+            cols[process].values = NULL;
+            for (i = 0; i < ncols; ++i)
+                if (cols[i].values && !strncmp(cols[i].name, "thread:", 7) && cols[i].name[7]) {
+                    if (!threads) threads = cJSON_AddObjectToObject(cpu, "threads");
+                    cJSON_AddItemToObject(threads, cols[i].name + 7, cols[i].values);
+                    cols[i].values = NULL;
+                }
+        }
+        if (step > 0 && rss >= 0) {
+            cJSON* memory = cJSON_AddObjectToObject(o, "memory");
+            cJSON_AddNumberToObject(memory, "interval_s", step);
+            cJSON_AddItemToObject(memory, "rss_mib", cols[rss].values);
+            cols[rss].values = NULL;
+        }
+    }
+    for (i = 0; i < ncols; ++i) cJSON_Delete(cols[i].values);
+}
+
 char* tr_run_json(const StReport* r, const StFile* files, int nfiles, const Probe* p, const char* log, size_t n,
-                  const char* url, char** why) {
+                  const char* samples, size_t ns, const char* url, char** why) {
     cJSON *o, *build, *machine, *source;
     cJSON* summary = nfiles && files[0].summary ? cJSON_Parse(files[0].summary) : NULL;
     char started[24] = "", digest[65] = "", *text, *id;
@@ -258,6 +353,7 @@ char* tr_run_json(const StReport* r, const StFile* files, int nfiles, const Prob
         } else
             cJSON_Delete(perf.fps);
     }
+    if (samples) samples_into(o, samples, ns);
     source = cJSON_AddObjectToObject(o, "source");
     {
         char* page = rei_format("%s/r/%ld/", url, r->id);

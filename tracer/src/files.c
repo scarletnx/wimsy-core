@@ -34,6 +34,7 @@ static TrKind named(const char* name) {
         if (ends(name, images[i])) return TR_IMAGE;
     for (i = 0; i < sizeof videos / sizeof *videos; ++i)
         if (ends(name, videos[i])) return TR_VIDEO;
+    if (ends(name, ".csv")) return TR_SAMPLES;
     return TR_OTHER;
 }
 
@@ -42,6 +43,7 @@ TrKind tr_kind(const char* name, const char* type) {
     if (kind != TR_OTHER) return kind;
     if (!strncmp(type, "image/", 6)) return TR_IMAGE;
     if (!strncmp(type, "video/", 6)) return TR_VIDEO;
+    if (!strncmp(type, "text/csv", 8)) return TR_SAMPLES;
     if (!strncmp(type, "text/plain", 10)) return TR_LOG;
     return TR_OTHER;
 }

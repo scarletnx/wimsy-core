@@ -12,6 +12,9 @@
 #define TR_LOG_MAX   ((size_t)64 << 20) /* a log's bytes at most, downloaded and unpacked alike */
 #define TR_IMAGE_MAX ((size_t)25 << 20) /* a screenshot's */
 #define TR_VIDEO_MAX ((size_t)100 << 20) /* a video's */
+#define TR_SAMPLE_FILES 2                   /* the samples files (a run's .csv) one agent's report keeps */
+#define TR_SAMPLES_MAX  ((size_t)8 << 20)   /* a samples file's bytes at most */
+#define TR_SAMPLE_ROWS  100000              /* its rows at most, as RecompReady's format takes a series */
 #define TR_NOTE      200                /* the bytes kept of what the message said */
 #define TR_HOURLY    10                 /* the reports one person sends in an hour */
 #define TR_HOURLY_AGENT 100 /* an agent's: one round of a run on each machine, for main and a PR, is many */

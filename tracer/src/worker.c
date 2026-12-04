@@ -225,6 +225,7 @@ int wk_serve(FILE* in, FILE* out, TrGet get, void* ctx) {
     k.logs_had = (int)jnum(q, "logs_had");
     k.images_had = (int)jnum(q, "images_had");
     k.videos_had = (int)jnum(q, "videos_had");
+    k.agent = jbool(q, "agent");
     cJSON_ArrayForEach(each, cJSON_GetObjectItemCaseSensitive(q, "files")) {
         TrAttachment* at = &m.files[m.nfiles];
         if (m.nfiles == TR_FILES) break;
@@ -322,6 +323,7 @@ static char* question(const TrMessage* m, const Taken* k) {
     cJSON_AddNumberToObject(q, "logs_had", k->logs_had);
     cJSON_AddNumberToObject(q, "images_had", k->images_had);
     cJSON_AddNumberToObject(q, "videos_had", k->videos_had);
+    cJSON_AddBoolToObject(q, "agent", k->agent);
     list = cJSON_AddArrayToObject(q, "files");
     for (i = 0; i < m->nfiles; ++i) {
         cJSON* f = cJSON_CreateObject();
@@ -338,6 +340,7 @@ static char* question(const TrMessage* m, const Taken* k) {
 static int extension_of(const char* kind, const char* ext) {
     if (!strcmp(kind, "log")) return !strcmp(ext, "log");
     if (!strcmp(kind, "video")) return !strcmp(ext, "mp4") || !strcmp(ext, "webm");
+    if (!strcmp(kind, "samples")) return !strcmp(ext, "csv");
     return !strcmp(ext, "png") || !strcmp(ext, "jpg") || !strcmp(ext, "gif") || !strcmp(ext, "webp");
 }
 /* the answer read into k, each of its claims checked, as the worker reads what strangers send: 0, or -1 with why */
@@ -346,7 +349,7 @@ static int answered(const char* text, size_t n, Taken* k, char** why) {
     const cJSON *each, *first = cJSON_GetObjectItemCaseSensitive(a, "first"),
                        *probe = cJSON_GetObjectItemCaseSensitive(a, "probe");
     const char *skipped = jstr(a, "skipped"), *probe_why = jstr(a, "probe_why");
-    int logs = 0, images = 0, videos = 0;
+    int logs = 0, images = 0, videos = 0, samples = 0;
     if (!cJSON_IsObject(a)) {
         *why = rei_strdup("its answer is no JSON object");
         cJSON_Delete(a);
@@ -364,15 +367,17 @@ static int answered(const char* text, size_t n, Taken* k, char** why) {
         struct stat st;
         int number = k->base + k->n + 1, ok;
         cJSON* parsed = NULL;
-        if (k->n == TR_LOGS + TR_IMAGES + TR_VIDEOS) {
-            *why = rei_format("it answered more than %d files", TR_LOGS + TR_IMAGES + TR_VIDEOS);
+        if (k->n == TR_LOGS + TR_IMAGES + TR_VIDEOS + TR_SAMPLE_FILES) {
+            *why = rei_format("it answered more than %d files", TR_LOGS + TR_IMAGES + TR_VIDEOS + TR_SAMPLE_FILES);
             break;
         }
         want = rei_format("%s/%d", k->dir, k->n);
         named = rei_format("%d.", number);
         dot = path ? strchr(path, '.') : NULL;
-        ok = kind && (!strcmp(kind, "log") || !strcmp(kind, "image") || !strcmp(kind, "video")) && name && path &&
-             taken && dot && !strncmp(path, named, strlen(named)) && extension_of(kind, dot + 1) &&
+        ok = kind &&
+             (!strcmp(kind, "log") || !strcmp(kind, "image") || !strcmp(kind, "video") ||
+              (!strcmp(kind, "samples") && k->agent)) &&
+             name && path && taken && dot && !strncmp(path, named, strlen(named)) && extension_of(kind, dot + 1) &&
              !strcmp(taken, want) && !lstat(want, &st) && S_ISREG(st.st_mode) &&
              (strcmp(kind, "log") || (summary && cJSON_IsObject(parsed = cJSON_Parse(summary))));
         cJSON_Delete(parsed);
@@ -386,7 +391,9 @@ static int answered(const char* text, size_t n, Taken* k, char** why) {
         logs += !strcmp(kind, "log");
         images += !strcmp(kind, "image");
         videos += !strcmp(kind, "video");
-        if (k->logs_had + logs > TR_LOGS || k->images_had + images > TR_IMAGES || k->videos_had + videos > TR_VIDEOS) {
+        samples += !strcmp(kind, "samples");
+        if (k->logs_had + logs > TR_LOGS || k->images_had + images > TR_IMAGES || k->videos_had + videos > TR_VIDEOS ||
+            samples > TR_SAMPLE_FILES) {
             *why = rei_format("it answered %d logs, %d screenshots and %d videos for a report that had %d, %d and %d",
                               logs, images, videos, k->logs_had, k->images_had, k->videos_had);
             free(want);
@@ -404,6 +411,7 @@ static int answered(const char* text, size_t n, Taken* k, char** why) {
         k->logs = logs;
         k->images = images;
         k->videos = videos;
+        k->samples = samples;
         if (cJSON_IsObject(first)) k->first = cJSON_Duplicate(first, 1);
         if (skipped && *skipped) buf_printf(&k->skipped, "%.*s", SKIPPED_MAX, skipped);
         if (probe_why && *probe_why) k->probe_why = rei_format("%.*s", SKIPPED_MAX, probe_why);
