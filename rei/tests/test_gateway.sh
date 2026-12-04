@@ -21,8 +21,8 @@
 # TRACER_AUTO=6, ReiWimsy's gateway hands Tracer a log sent with no mention, which becomes report #1, and a file that
 # is no log, which Tracer downloads and answers nothing; the gateways then close under both, and the program ends with
 # 1. tracer-agents: Tracer registers /tracer in the server READY names, adds bot 300 as an agent when the server's
-# owner asks (fake_discord.py's agents), then makes its log a run of main, and answers bot 301's, which is no agent,
-# nothing.
+# owner asks (fake_discord.py's agents), defers anyone's /tracer tests pr 1 and writes its answer in, then makes bot
+# 300's log a run of main, and answers bot 301's, which is no agent, nothing.
 #
 #   sh rei/tests/test_gateway.sh PROGRAM BINARY
 #
@@ -223,6 +223,11 @@ elif [ "$drop_after" = agents ]; then
 		failed="Tracer did not make bot 300 an agent when the server's owner asked"
 	elif ! grep -q '^tracer: agents: bot 300 made an agent by 8 in guild 5$' "$tmp/bot.log"; then
 		failed="Tracer's log did not say bot 300 became an agent, and by whom"
+	elif ! grep -q '^discord: interaction 9001 answered with type 5, flags 64$' "$tmp/fake.log"; then
+		failed="Tracer did not defer /tracer tests pr 1, to its user alone"
+	elif ! grep -q "^discord: interaction 9001's answer written in: Pull request #1: its runs: No agent has sent a run" \
+		"$tmp/fake.log"; then
+		failed="Tracer did not write /tracer tests pr 1's answer in after its deferral"
 	elif ! grep -q '^discord: answered to 90: .*Report #1: Fake Game.*An agent.s run of.*main at 1234abc' \
 		"$tmp/fake.log"; then
 		failed="Tracer did not make bot 300's log report #1, a run of main at 1234abc"
@@ -264,7 +269,8 @@ fi
 [ "$program" = tracer-all ] && echo "tracer-all: TRACER_CHANNELS=all answered the mention in channel 7 with its help"
 [ "$drop_after" = zombie ] && echo "$program: left the connection stalled mid-frame, identified on the next, kept it"
 [ "$program" = tracer-agents ] && echo "tracer-agents: /tracer registered, bot 300 made an agent by the server's owner," \
-	"its log report #1 as a run of main at 1234abc; bot 301, no agent, got nothing"
+	"/tracer tests pr 1 deferred and written in, bot 300's log report #1 as a run of main at 1234abc; bot 301, no" \
+	"agent, got nothing"
 [ "$program" = both ] && echo "both: Tracer answered \"@Tracer delete #12\" and ReiWimsy \"see #12\", each as itself;" \
 	"the log sent with no mention became report #1, the other file got no answer"
 { [ "$drop_after" = unready ] || [ "$drop_after" = stalled ]; } && said=$watched

@@ -904,6 +904,16 @@ int st_reports(Store* s, const char* key, StReport** reports, int* n) {
     return rows(q, (void**)reports, n, sizeof **reports, row_any_report);
 }
 
+int st_runs(Store* s, long pr, int max, StReport** reports, int* n) {
+    sqlite3_stmt* q = prepared(s, "SELECT " REPORT_COLUMNS " FROM reports WHERE agent = 1 AND pr = ? ORDER BY id DESC"
+                                  " LIMIT ?");
+    if (q) {
+        sqlite3_bind_int64(q, 1, pr);
+        sqlite3_bind_int(q, 2, max);
+    }
+    return rows(q, (void**)reports, n, sizeof **reports, row_any_report);
+}
+
 void st_report_free(StReport* r) {
     free(r->key);
     free(r->title);

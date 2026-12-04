@@ -38,6 +38,7 @@ report may take minutes */
 #include "report.h"
 #include "rest.h"
 #include "site.h"
+#include "tests.h"
 #include "titles.h"
 #include "watch.h"
 #include "worker.h"
@@ -53,6 +54,9 @@ static struct {
     int nchannels, nadmins, nautos; /* nautos: TRACER_AUTO's channels, TR_CHANNELS_ALL for all, 0 for none */
 } env;
 static RhAuth discord_auth, github_auth;
+static RhAuth github_public; /* GitHub without a token, for /tracer tests (tests.h) */
+static Rg tests_github;      /* its answers kept by their ETags; the slash thread's alone */
+static u64 application;      /* READY's, for a deferred answer's follow-up */
 static Dc dc;
 static TrIssues issues; /* issues.repo NULL: no report is filed as an issue */
 static TrAge age;       /* age.fetch NULL: no token, nothing asked of GitHub */
@@ -152,6 +156,9 @@ static void read_env(void) {
         if (tr_notify_of(getenv("TRACER_NOTIFY"), issues.repo != NULL, &env.notify, &why)) stop("%s", why);
         age.fetch = token ? rh_fetch : NULL;
         age.ctx = &github_auth;
+        /* where the runs stand: asked of age's repository without the token */
+        github_public.accept = "application/vnd.github+json";
+        rg_init(&tests_github, age.repo, "", rh_fetch, &github_public);
     }
 }
 
@@ -434,7 +441,7 @@ static u64 owner_of(u64 guild) {
 /* /tracer registered in each server READY names, at once (a server's commands, unlike the application's, need no
    wait) */
 static void registered(const char* json) {
-    u64 application, guilds[LISTED];
+    u64 guilds[LISTED];
     int n = tr_ready_guilds(json, strlen(json), &application, guilds, LISTED), i;
     cJSON* defined;
     char* body;
@@ -467,6 +474,30 @@ static void registered(const char* json) {
     free(body);
 }
 
+/* /tracer tests' deferred answer replaced by where the runs stand (tests.h) */
+static void tests_followed(const TrSlash* use) {
+    cJSON* e =
+        tr_tests_answer(commands, &tests_github, age.repo, use->verb == TR_SLASH_PR ? use->pr : 0, env.url, rei_now());
+    char *body = cJSON_PrintUnformatted(e),
+         *url = rei_format(DC_API "webhooks/%llu/%s/messages/@original", (unsigned long long)application, use->token);
+    RgAnswer a;
+    cJSON_Delete(e);
+    rh_fetch(&discord_auth, "PATCH", url, body, NULL, &a);
+    if (a.status != 200) {
+        char* why = tokenless(a.error ? a.error : a.body ? a.body : "", use->token);
+        rei_log("commands: /tracer %s by %llu: its answer was not sent: %d %.300s", use->asked,
+                (unsigned long long)use->user, a.status, why);
+        free(why);
+    } else
+        rei_log("commands: /tracer %s by %llu answered; GitHub asked %ld times so far, %ld unchanged", use->asked,
+                (unsigned long long)use->user, tests_github.calls, tests_github.unchanged);
+    free(url);
+    free(body);
+    free(a.body);
+    free(a.etag);
+    free(a.error);
+}
+
 /* a use of /tracer answered (command.h) */
 static void used(const char* json) {
     TrSlash use;
@@ -485,7 +516,8 @@ static void used(const char* json) {
         rei_log("commands: /tracer %s by %llu was not answered: %d %.300s", use.asked ? use.asked : "",
                 (unsigned long long)use.user, a.status, why);
         free(why);
-    }
+    } else if (use.group == TR_SLASH_TESTS && use.guild) /* the deferral went: its message follows */
+        tests_followed(&use);
     free(url);
     free(body);
     free(a.body);

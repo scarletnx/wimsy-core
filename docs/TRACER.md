@@ -230,6 +230,8 @@ The agents are kept in the database, and changed on Discord with `/tracer`, no s
 | `/tracer roles add role` | that role's members add and remove agents in this server | the server's owner and `TRACER_ADMINS` |
 | `/tracer roles remove role` | they do no more | the same |
 | `/tracer roles list` | those roles, each with who set it and when | anyone |
+| `/tracer tests pr number` | where the agents' runs of that pull request stand: each machine, each subject's newest run against the pull request's head, and RecompReady's page for it | anyone |
+| `/tracer tests main` | the same for main's newest runs, in commits and days behind main's head | anyone |
 
 A change is said in the channel, naming who was added or removed and by whom (`<@300> is an agent now, added by
 <@8>`), pinging no one, and in the log (`agents: bot 300 made an agent by 8 in guild 5`); one that changes nothing
@@ -240,6 +242,17 @@ server. At each start, `/tracer` is registered in each server its READY names (`
 why not: a server Tracer was invited to without the `applications.commands` scope refuses it, [Install](./INSTALL.md#tracer)).
 Discord takes an answer for 3 seconds: a use waits for no report, on a thread of its own with a connection of its own
 to the database.
+
+`/tracer tests` answers from the agents' reports (the newest 500 of that pull request, or of main), machine by
+machine (its log's system, GPU and driver) and subject by subject (a game, Amberlith): the runs, how many are of the
+newest one's build, that report's link and age, and its build against the head GitHub names (`3 commits behind the
+head`, `12 commits and 3 days behind the head` for main, `the head`, `with local changes: not set against the head`,
+`a commit scarletnx/ScarletNX does not have`), 20 subjects at most and the rest counted. GitHub's REST API is asked
+without a token, `TRACER_UPSTREAM_REPO`'s pull request (or main's newest commit) and each build's comparison with it,
+each answer kept with its ETag and asked again with `If-None-Match`; without a token GitHub takes 60 requests an hour
+from one address, and when it answers none the runs are listed with why they are not set against a head (`GitHub did
+not say the pull request's head (it answered 403)`). As GitHub may take longer than Discord's 3 seconds, the answer is
+deferred and then written in (the log says it, with GitHub's requests so far and those answered as unchanged).
 
 Each agent's run is also written in [RecompReady](https://recompready.scarletnx.dev)'s open run format, recomp-run/1
 (its `docs/format`), as `api/runs/tracer-<id>.json`, listed with its SHA-256 in `api/runs/index.json`, which RecompReady

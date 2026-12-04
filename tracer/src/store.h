@@ -166,6 +166,9 @@ int st_games(Store* s, StGame** games, int* n);
 /* the game's reports, or every report when key is NULL (the runs of edenprobe too), the newest first; key PROBE_KEY
    gives the runs' reports */
 int st_reports(Store* s, const char* key, StReport** reports, int* n);
+/* the agents' reports of pull request pr's head (pr 0: of main), the newest first, at most max, into *reports (owned,
+   st_reports_free) and *n: 0, or -1 said in the log */
+int st_runs(Store* s, long pr, int max, StReport** reports, int* n);
 
 /* ---- the runs of edenprobe (probe.h): each a report of key PROBE_KEY, its machine and each case's result ---- */
 

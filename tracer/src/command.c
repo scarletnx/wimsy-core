@@ -27,7 +27,8 @@ static cJSON* option(int type, const char* name, const char* description) {
     jset(o, "description", description);
     return o;
 }
-/* a subcommand (type 1); with its one required option of type kind (6 a user, 8 a role) when name is given */
+/* a subcommand (type 1); with its one required option of type kind (4 an integer, 6 a user, 8 a role) when name is
+   given */
 static cJSON* sub(const char* verb, const char* description, int kind, const char* name, const char* what) {
     cJSON* o = option(1, verb, description);
     if (name) {
@@ -39,10 +40,12 @@ static cJSON* sub(const char* verb, const char* description, int kind, const cha
 }
 
 cJSON* tr_slash_commands(void) {
-    cJSON *all = cJSON_CreateArray(), *tracer = option(1, "tracer", "Tracer's agents, and the roles that change them"),
+    cJSON *all = cJSON_CreateArray(),
+          *tracer = option(1, "tracer", "Tracer's agents, the roles that change them, and where the runs stand"),
           *groups = cJSON_AddArrayToObject(tracer, "options"),
           *agents = option(2, "agents", "The people and bots whose logs are runs of a build"),
-          *roles = option(2, "roles", "The roles whose members add and remove agents"), *list;
+          *roles = option(2, "roles", "The roles whose members add and remove agents"),
+          *tests = option(2, "tests", "Where the agents' runs of a pull request, or of main, stand"), *list, *pr;
     list = cJSON_AddArrayToObject(agents, "options");
     cJSON_AddItemToArray(list, sub("add", "Make someone an agent", 6, "user", "The bot or the person"));
     cJSON_AddItemToArray(list, sub("remove", "Make an agent no agent", 6, "user", "The agent"));
@@ -51,8 +54,14 @@ cJSON* tr_slash_commands(void) {
     cJSON_AddItemToArray(list, sub("add", "Let a role's members add and remove agents", 8, "role", "The role"));
     cJSON_AddItemToArray(list, sub("remove", "Take that from a role", 8, "role", "The role"));
     cJSON_AddItemToArray(list, sub("list", "List the roles that add and remove agents", 0, NULL, NULL));
+    list = cJSON_AddArrayToObject(tests, "options");
+    pr = sub("pr", "A pull request's runs, machine by machine, against its head", 4, "number", "The pull request");
+    cJSON_AddNumberToObject(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(pr, "options"), 0), "min_value", 1);
+    cJSON_AddItemToArray(list, pr);
+    cJSON_AddItemToArray(list, sub("main", "Main's newest runs, machine by machine, against its head", 0, NULL, NULL));
     cJSON_AddItemToArray(groups, agents);
     cJSON_AddItemToArray(groups, roles);
+    cJSON_AddItemToArray(groups, tests);
     cJSON_AddItemToArray(all, tracer);
     return all;
 }
@@ -90,12 +99,21 @@ int tr_slash_of(const char* json, size_t len, TrSlash* s) {
                    ? TR_SLASH_AGENTS
                : !strcmp(s->asked, "roles add") || !strcmp(s->asked, "roles remove") || !strcmp(s->asked, "roles list")
                    ? TR_SLASH_ROLES
-                   : TR_SLASH_UNKNOWN;
+               : !strcmp(s->asked, "tests pr") || !strcmp(s->asked, "tests main") ? TR_SLASH_TESTS
+                                                                                  : TR_SLASH_UNKNOWN;
     s->verb = jstr(verb, "name") && !strcmp(jstr(verb, "name"), "add")      ? TR_SLASH_ADD
               : jstr(verb, "name") && !strcmp(jstr(verb, "name"), "remove") ? TR_SLASH_REMOVE
+              : jstr(verb, "name") && !strcmp(jstr(verb, "name"), "pr")     ? TR_SLASH_PR
+              : jstr(verb, "name") && !strcmp(jstr(verb, "name"), "main")   ? TR_SLASH_MAIN
                                                                             : TR_SLASH_LIST;
-    s->target = id_of(arg, "value");
-    if (s->group != TR_SLASH_UNKNOWN && s->verb != TR_SLASH_LIST && !s->target) s->group = TR_SLASH_UNKNOWN;
+    if (s->group == TR_SLASH_TESTS) { /* an integer's value is a number, not a snowflake's string */
+        double v = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(arg, "value")) ? jnum(arg, "value") : 0;
+        s->pr = s->verb == TR_SLASH_PR && v >= 1 && v <= 1e9 && v == (double)(long)v ? (long)v : 0;
+        if (s->verb == TR_SLASH_PR && !s->pr) s->group = TR_SLASH_UNKNOWN;
+    } else
+        s->target = id_of(arg, "value");
+    if ((s->group == TR_SLASH_AGENTS || s->group == TR_SLASH_ROLES) && s->verb != TR_SLASH_LIST && !s->target)
+        s->group = TR_SLASH_UNKNOWN;
     if (s->target) {
         char path[48];
         const cJSON* users = jpath(d, "data.resolved.users");
@@ -291,11 +309,18 @@ cJSON* tr_slash_answer(Store* st, const TrSlash* s, int owner, const u64* admins
     int nroles, i, may;
     cJSON* e;
     if (s->group == TR_SLASH_UNKNOWN)
-        return said(rei_format("Tracer has no `/tracer %s`: it has `/tracer agents add`, `remove` and `list`, and "
-                               "`/tracer roles add`, `remove` and `list`.",
+        return said(rei_format("Tracer has no `/tracer %s`: it has `/tracer agents add`, `remove` and `list`, "
+                               "`/tracer roles add`, `remove` and `list`, and `/tracer tests pr <number>` and "
+                               "`/tracer tests main`.",
                                s->asked ? s->asked : ""),
                     1);
     if (!s->guild) return message("Tracer's commands answer in a server, not in a direct message.", 1);
+    if (s->group == TR_SLASH_TESTS) { /* DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE: GitHub may take longer than 3 s */
+        cJSON* o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "type", 5);
+        cJSON_AddNumberToObject(cJSON_AddObjectToObject(o, "data"), "flags", EPHEMERAL);
+        return o;
+    }
     if (st_roles(st, s->guild, &roles, &nroles)) return broken();
     may = owner || listed(admins, nadmins, s->user);
     if (s->group == TR_SLASH_AGENTS)

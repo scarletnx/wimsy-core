@@ -36,8 +36,9 @@ ReiWimsy 81 (or 30 s), the drop.
 
 agents, for Tracer alone (user 100): its READY names server 5, whose owner is user 8. Once Tracer has registered
 /tracer there (a PUT of the server's commands, a line naming them), user 8 uses /tracer agents add on bot 300 (a line
-says the answer Tracer gave it); then bot 300 and bot 301 each send a ScarletNX log mentioning Tracer, "main, round 1"
-(messages 90 and 91). Tracer's answers are lines; two seconds after it answered 90 (or 30 s), the drop.
+says the answer Tracer gave it), and user 9 /tracer tests pr 1 (lines say its deferral and the message written in
+after it); then bot 300 and bot 301 each send a ScarletNX log mentioning Tracer, "main, round 1" (messages 90 and
+91). Tracer's answers are lines; two seconds after it answered 90 (or 30 s), the drop.
 
 nightly: the nightly channel 5 as cards of one per nightly left it: a webhook's old card, the bot's card of nightly C
 (the one test_gateway.sh's state keeps), the same card again (one the state forgot), and someone talking. GitHub answers
@@ -69,6 +70,7 @@ both_started = False
 cue = asyncio.Event()  # what the drop waits for
 registered = asyncio.Event()  # agents: Tracer's commands registered in server 5
 callbacks = asyncio.Queue()  # agents: each interaction's answer, its JSON
+followed = asyncio.Queue()  # agents: a deferred answer's message, written in with PATCH, its JSON
 posted = asyncio.Queue()  # each message a bot posts, its JSON
 broken = False
 connections = 0  # the gateway connections made so far
@@ -397,7 +399,31 @@ async def gateway(reader, writer, headers):
             say("discord: interaction 9000 not answered in 30 s")
             cue.set()
             return
-        for seq, (message, author) in enumerate((("90", "300"), ("91", "301")), start=3):
+        tests = dict(use, id="9001", token="tok-en_2", member={"user": {"id": "9", "username": "someone"}, "roles": []})
+        tests["data"] = {
+            "name": "tracer",
+            "options": [
+                {
+                    "type": 2,
+                    "name": "tests",
+                    "options": [{"type": 1, "name": "pr", "options": [{"type": 4, "name": "number", "value": 1}]}],
+                }
+            ],
+        }
+        send({"op": 0, "t": "INTERACTION_CREATE", "s": 3, "d": tests})
+        await writer.drain()
+        say("gateway: INTERACTION_CREATE 9001, /tracer tests pr 1 by user 9")
+        try:
+            got = await asyncio.wait_for(callbacks.get(), 30)
+            say(f"discord: interaction 9001 answered with type {got['type']}, flags {got.get('data', {}).get('flags')}")
+            got = await asyncio.wait_for(followed.get(), 30)
+            embed = got["embeds"][0]
+            say(f"discord: interaction 9001's answer written in: {embed['title']}: {embed['description']}")
+        except TimeoutError:
+            say("discord: interaction 9001 not answered in 30 s")
+            cue.set()
+            return
+        for seq, (message, author) in enumerate((("90", "300"), ("91", "301")), start=4):
             sent = {
                 "id": message,
                 "channel_id": "6",
@@ -568,10 +594,20 @@ async def serve(reader, writer):
             elif DROP_AFTER == "agents" and method == "GET" and target == "/api/v10/guilds/5":
                 answer(writer, {"id": "5", "owner_id": "8", "roles": []})
             elif (
-                DROP_AFTER == "agents" and method == "POST" and target == "/api/v10/interactions/9000/tok-en_1/callback"
+                DROP_AFTER == "agents"
+                and method == "POST"
+                and target
+                in ("/api/v10/interactions/9000/tok-en_1/callback", "/api/v10/interactions/9001/tok-en_2/callback")
             ):
                 callbacks.put_nowait(json.loads(body))
                 writer.write(b"HTTP/1.1 204 No Content\r\n\r\n")
+            elif (
+                DROP_AFTER == "agents"
+                and method == "PATCH"
+                and target == "/api/v10/webhooks/100/tok-en_2/messages/@original"
+            ):
+                followed.put_nowait(json.loads(body))
+                answer(writer, {"id": "95", "channel_id": "6"})
             elif method == "GET" and target == "/api/v10/channels/6/messages/50":
                 say(f"discord: {method} {target}")
                 answer(writer, LOGGED)

@@ -39,8 +39,8 @@ OURS = $(WARN) $(DEFS) -Isrc -I$(REI)/src -I$(REI)/third_party/cjson -Ithird_par
 LIBS = $(SQLITE_LIBS) $(ARCHIVE_LIBS) $(ZLIB_LIBS) $(CRYPTO_LIBS) $(CXXRT) -lpthread -lm
 
 LOGIC = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/mcp.o \
-	src/rei_util.o third_party/cjson.o third_party/logscan.o third_party/demangle.o
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/tests.o src/mcp.o \
+	src/rei_util.o src/rei_github.o third_party/cjson.o third_party/logscan.o third_party/demangle.o
 
 all: tracer tracer-mcp
 
@@ -50,7 +50,7 @@ tracer: $(LOGIC) src/rei_http.o src/rei_rest.o src/rei_watch.o src/fetch.o src/b
 
 # the bot without ReiWimsy's pieces and cJSON, for reiwimsy, which runs it beside its own (../rei/Makefile)
 TRACER_OBJS = src/message.o src/files.o src/probe.o src/rules.o src/store.o src/site.o src/report.o src/titles.o \
-	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/fetch.o \
+	src/channels.o src/worker.o src/issues.o src/age.o src/follow.o src/command.o src/runs.o src/tests.o src/fetch.o \
 	src/bot.o third_party/logscan.o third_party/demangle.o
 libtracer.a: $(TRACER_OBJS)
 	rm -f $@
@@ -105,6 +105,8 @@ src/runs.o: src/runs.c src/runs.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) $(CRYPTO_CFLAGS) -c -o $@ src/runs.c
 src/command.o: src/command.c src/command.h src/store.h src/probe.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/command.c
+src/tests.o: src/tests.c src/tests.h src/runs.h src/store.h src/probe.h src/tracer.h $(REI)/src/github.h
+	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/tests.c
 src/channels.o: src/channels.c src/channels.h src/tracer.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ src/channels.c
 src/titles.o: src/titles.c src/titles.h src/tracer.h
@@ -132,6 +134,8 @@ src/rei_util.o: $(REI)/src/util.c $(REI)/src/rei.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ $(REI)/src/util.c
 src/rei_http.o: $(REI)/src/http.c $(REI)/src/http.h $(REI)/src/rei.h
 	$(CC) $(CFLAGS) $(OURS) $(CURL_CFLAGS) -c -o $@ $(REI)/src/http.c
+src/rei_github.o: $(REI)/src/github.c $(REI)/src/github.h $(REI)/src/rei.h
+	$(CC) $(CFLAGS) $(OURS) -c -o $@ $(REI)/src/github.c
 src/rei_rest.o: $(REI)/src/rest.c $(REI)/src/rest.h $(REI)/src/rei.h
 	$(CC) $(CFLAGS) $(OURS) -c -o $@ $(REI)/src/rest.c
 src/rei_watch.o: $(REI)/src/watch.c $(REI)/src/watch.h $(REI)/src/rei.h
