@@ -87,8 +87,8 @@ static u64 channel_id(const char* name) {
         }
     return strtoull(v, NULL, 10);
 }
-/* name's channel ids, a comma between them, into ids[CHANNELS]; how many */
-static int channel_list(const char* name, u64* ids) {
+/* name's channel ids, a comma between them, into to[CHANNELS]; how many */
+static int ids(const char* name, u64* to) {
     const char* list;
     int n = 0;
     size_t k;
@@ -107,7 +107,7 @@ static int channel_list(const char* name, u64* ids) {
                 fprintf(stderr, "reiwimsy: %s names more than %d channels\n", name, CHANNELS);
                 end();
             }
-            ids[n++] = strtoull(id, NULL, 10);
+            to[n++] = strtoull(id, NULL, 10);
         }
         list += len + (list[len] == ',');
     }
@@ -159,8 +159,8 @@ static void read_env(void) {
     env.state = setting("REIWIMSY_STATE");
     env.github = getenv("GITHUB_TOKEN");
     if (env.github && !*env.github) env.github = NULL;
-    env.nchannels = channel_list("REIWIMSY_CHANNELS", env.channels);
-    env.nbot_channels = channel_list("REIWIMSY_BOT_CHANNELS", env.bot_channels);
+    env.nchannels = ids("REIWIMSY_CHANNELS", env.channels);
+    env.nbot_channels = ids("REIWIMSY_BOT_CHANNELS", env.bot_channels);
     for (k = 0; k < (size_t)env.nbot_channels; ++k) {
         EvMessage there = {0};
         there.channel = env.bot_channels[k];
