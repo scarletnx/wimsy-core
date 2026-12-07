@@ -12,14 +12,20 @@
 #define EV_WAITING 64 /* the messages that wait for an answer, at most */
 
 typedef struct {
-    u64 id, channel;
+    u64 id, channel, author;
+    int bot;       /* its author is a bot's user */
     char* content; /* owned; "" for a message of files alone */
 } EvMessage;
 
-/* MESSAGE_CREATE's message, *m filled and 1 when a person wrote it; 0, nothing owned, for a bot's or a webhook's (a
-   card), and for one that is no JSON object with an author, an id and a channel id */
+/* MESSAGE_CREATE's message, *m filled and 1 when a person or a bot wrote it; 0, nothing owned, for a webhook's (a card:
+   anyone with its address posts as it, a bot's name included), and for one that is no JSON object with an author, an
+   id and a channel id */
 int ev_message(const char* json, size_t len, EvMessage* m);
 void ev_message_free(EvMessage* m);
+/* whether m gets an answer: a person's in one of the n channels (any channel when n is 0); a bot's only in one of the
+   nbots channels, and never one of self's (the bot's own user, 0 while unknown: then no bot's) nor other's (another bot
+   this program runs, Tracer) */
+int ev_answered(const EvMessage* m, const u64* channels, int n, const u64* bots, int nbots, u64 self, u64 other);
 /* whether MESSAGE_CREATE's message mentions user, as its mentions list the users it names (a reply that pings its
    author too); 0 for no user */
 int ev_mentions(const char* json, size_t len, u64 user);
@@ -30,6 +36,8 @@ int ev_mentions(const char* json, size_t len, u64 user);
 int ev_hands_files(const char* json, size_t len, u64 other);
 /* READY's user name, owned, or NULL */
 char* ev_ready_user(const char* json, size_t len);
+/* READY's user id, or 0 */
+u64 ev_ready_id(const char* json, size_t len);
 
 /* the messages taken off the gateway for an answer, oldest first, for one thread to push and another to pop */
 typedef struct {

@@ -33,6 +33,9 @@ main has not ended (its run and when it began; when GitHub does not list them, i
 version (the nightly while there is none), `!release #355` a pull request's builds. With a GitHub token it edits a
 reply of the last week when what it links changes, looking every 10 minutes.
 
+It answers people. Another bot's message gets an answer only in a channel of `REIWIMSY_BOT_CHANNELS` (a channel where
+agents talk), and never ReiWimsy's own, Tracer's, or a webhook's, which anyone with its address posts as.
+
 It reads the text of messages only to find those numbers, and sends GitHub's API only the numbers; beside Tracer, with
 `TRACER_AUTO`, a message's files go to Tracer ([Tracer beside it](#tracer-beside-it)). It keeps no message
 and logs nothing said, and pings no one.
@@ -107,6 +110,7 @@ to fill in; an empty value stops the service):
 | `REIWIMSY_REPOS` | none: `#N` alone | `NAME,NAME`: other repositories of `REIWIMSY_REPO`'s owner, 15 at most, whose issues and pull requests it links as `NAME#N` (any case, or `OWNER/NAME#N`); `#N` stays `REIWIMSY_REPO`'s, and any other `NAME#N` is talk |
 | `REIWIMSY_NIGHTLY` | `OWNER/nightly` | where the nightlies and the pull requests' builds are released |
 | `REIWIMSY_CHANNELS` | every channel it sees | `id,id`: the channels its replies answer in, 64 at most |
+| `REIWIMSY_BOT_CHANNELS` | none: no bot is answered | `id,id`: the channels where other bots' messages are answered too, 64 at most; each one of `REIWIMSY_CHANNELS` when that is set, or the bot stops saying which is not |
 | `GITHUB_TOKEN` | none: 60 questions an hour | a fine-grained token with read-only access to public repositories: 5000 an hour; the cards need it, and so does the editing of the replies |
 | `REIWIMSY_CARDS_PRS` | none: no pull request cards | the channel id of the pull requests' cards |
 | `REIWIMSY_CARDS_ISSUES` | none: no issue cards | the channel id of the issues' cards |

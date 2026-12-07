@@ -7,6 +7,7 @@
    takes is Tracer's to say).
 
     REIWIMSY_TOKEN=... REIWIMSY_REPO=OWNER/NAME [REIWIMSY_NIGHTLY=OWNER/NAME] [REIWIMSY_CHANNELS=id,id]
+    [REIWIMSY_BOT_CHANNELS=id,id]
     [GITHUB_TOKEN=...] [REIWIMSY_CARDS_PRS=id] [REIWIMSY_CARDS_ISSUES=id] [REIWIMSY_CARDS_NIGHTLY=id]
     [REIWIMSY_STATE=file] [TRACER_TOKEN=... TRACER_URL=https://... and Tracer's other keys] reiwimsy
 

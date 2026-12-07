@@ -29,7 +29,8 @@ On FreeBSD, `make -C tracer test CXXRT=-lc++` ([Build](./BUILD.md#tracer)). The 
 `rei/tests/test_rei.c`, no Concord: the parsing (a Tracer report's number no issue), the gateway's events (read from
 their JSON: Concord decodes none of them, as its decoder crashes on messages of 2 to 3 KB; which go to Tracer for
 their files, a bot's among them, and which never do: one that mentions it, one with no file, a direct message, a
-webhook's, one that calls itself a bot too, no other bot) and the messages waiting for
+webhook's, one that calls itself a bot too, no other bot; who gets an answer: people where the replies answer, a bot
+only in a bot channel and never ReiWimsy itself, Tracer, or anyone while READY named no id) and the messages waiting for
 an answer, the replies and their edits, GitHub's ETags and pages, Discord's waits and answers, and the state file. The
 cards: drawn, posted, edited, moved to the end at their activity, deleted a day after they close, posted again when
 deleted by hand; the nightly channel from a state of one card per nightly (two cards left, the nightly's then main's,
