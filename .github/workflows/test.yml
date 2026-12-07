@@ -15,7 +15,8 @@ jobs:
   test:
     name: The bots' tests
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    # apt's update and install alone took from under a minute to over 5 (07/12)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: make -C rei test
