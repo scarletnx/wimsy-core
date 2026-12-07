@@ -33,8 +33,8 @@ edits the replies whose items changed every LK_REFRESH. The cards need GITHUB_TO
 
 static struct {
     const char *token, *repo, *nightly, *github, *state;
-    u64 channels[CHANNELS];
-    int nchannels;
+    u64 channels[CHANNELS], bot_channels[CHANNELS];
+    int nchannels, nbot_channels;
     u64 prs, issues, nightlies;
     char* repos[REI_REPOS - 1]; /* OWNER/NAME of REIWIMSY_REPOS' names, owned */
     int nrepos;
@@ -48,12 +48,13 @@ static cJSON* cards_saved; /* the cards as the last round left them, for rei_sav
 static pthread_mutex_t link_lock = PTHREAD_MUTEX_INITIALIZER, save_lock = PTHREAD_MUTEX_INITIALIZER;
 static EvQueue waiting;
 
-static const char* const KNOWN[] = {"REIWIMSY_TOKEN",        "REIWIMSY_REPO",          "REIWIMSY_REPOS",
-                                    "REIWIMSY_NIGHTLY",      "REIWIMSY_CHANNELS",      "REIWIMSY_STATE",
-                                    "REIWIMSY_CARDS_PRS",    "REIWIMSY_CARDS_ISSUES",  "REIWIMSY_CARDS_NIGHTLY"};
+static const char* const KNOWN[] = {
+    "REIWIMSY_TOKEN",        "REIWIMSY_REPO",  "REIWIMSY_REPOS",     "REIWIMSY_NIGHTLY",      "REIWIMSY_CHANNELS",
+    "REIWIMSY_BOT_CHANNELS", "REIWIMSY_STATE", "REIWIMSY_CARDS_PRS", "REIWIMSY_CARDS_ISSUES", "REIWIMSY_CARDS_NIGHTLY"};
 
 static void (*end)(void); /* the program's end, which rb_settings is given */
 static u64 leave_to;      /* the user of another bot the program runs (Tracer), whose messages are its own */
+static u64 self;          /* ReiWimsy's own user, from READY; 0 until then */
 static void (*hand_files)(const char* json, size_t len); /* that bot's intake of the messages with files */
 static void stop(const char* fmt, const char* value) {
     fputs("reiwimsy: ", stderr);
@@ -85,6 +86,32 @@ static u64 channel_id(const char* name) {
             exit(1);
         }
     return strtoull(v, NULL, 10);
+}
+/* name's channel ids, a comma between them, into ids[CHANNELS]; how many */
+static int channel_list(const char* name, u64* ids) {
+    const char* list;
+    int n = 0;
+    size_t k;
+    for (list = setting(name); list && *list;) {
+        size_t len = strcspn(list, ",");
+        char id[32];
+        if (len && len < sizeof id) {
+            memcpy(id, list, len);
+            id[len] = 0;
+            for (k = 0; k < len; ++k)
+                if (!isdigit((unsigned char)id[k])) {
+                    fprintf(stderr, "reiwimsy: %s has %s, which is not a channel id\n", name, id);
+                    end();
+                }
+            if (n == CHANNELS) {
+                fprintf(stderr, "reiwimsy: %s names more than %d channels\n", name, CHANNELS);
+                end();
+            }
+            ids[n++] = strtoull(id, NULL, 10);
+        }
+        list += len + (list[len] == ',');
+    }
+    return n;
 }
 static void read_env(void) {
     extern char** environ;
@@ -132,18 +159,18 @@ static void read_env(void) {
     env.state = setting("REIWIMSY_STATE");
     env.github = getenv("GITHUB_TOKEN");
     if (env.github && !*env.github) env.github = NULL;
-    for (list = setting("REIWIMSY_CHANNELS"); list && *list;) {
-        size_t n = strcspn(list, ",");
-        char id[32];
-        if (n && n < sizeof id) {
-            memcpy(id, list, n);
-            id[n] = 0;
-            for (k = 0; k < n; ++k)
-                if (!isdigit((unsigned char)id[k])) stop("REIWIMSY_CHANNELS has %s, which is not a channel id", id);
-            if (env.nchannels == CHANNELS) stop("REIWIMSY_CHANNELS names more than %s channels", "64");
-            env.channels[env.nchannels++] = strtoull(id, NULL, 10);
+    env.nchannels = channel_list("REIWIMSY_CHANNELS", env.channels);
+    env.nbot_channels = channel_list("REIWIMSY_BOT_CHANNELS", env.bot_channels);
+    for (k = 0; k < (size_t)env.nbot_channels; ++k) {
+        EvMessage there = {0};
+        there.channel = env.bot_channels[k];
+        if (!ev_answered(&there, env.channels, env.nchannels, NULL, 0, 0, 0)) {
+            fprintf(stderr,
+                    "reiwimsy: REIWIMSY_BOT_CHANNELS has %llu, which REIWIMSY_CHANNELS (%s) leaves out: no answer goes "
+                    "there\n",
+                    (unsigned long long)env.bot_channels[k], setting("REIWIMSY_CHANNELS"));
+            end();
         }
-        list += n + (list[n] == ',');
     }
     env.prs = channel_id("REIWIMSY_CARDS_PRS");
     env.issues = channel_id("REIWIMSY_CARDS_ISSUES");
@@ -238,6 +265,7 @@ static void start(void* (*run)(void*), const char* what) {
 static void ready(const char* json, size_t size) {
     static int started;
     char* user = ev_ready_user(json, size);
+    self = ev_ready_id(json, size);
     if (user)
         rei_log("up as %s for %s; cards: pull requests %s, issues %s, nightlies %s", user, env.repo,
                 env.prs ? "on" : "off", env.issues ? "on" : "off", env.nightlies ? "on" : "off");
@@ -245,6 +273,19 @@ static void ready(const char* json, size_t size) {
         rei_log("up for %s, its READY naming no user; cards: pull requests %s, issues %s, nightlies %s", env.repo,
                 env.prs ? "on" : "off", env.issues ? "on" : "off", env.nightlies ? "on" : "off");
     free(user);
+    if (env.nbot_channels) {
+        Buf b = {0};
+        int i;
+        for (i = 0; i < env.nbot_channels; ++i)
+            buf_printf(&b, "%s%llu", i ? ", " : "", (unsigned long long)env.bot_channels[i]);
+        if (self)
+            rei_log("answers bots too in %s", b.text);
+        else
+            rei_log("answers no bot in %s (REIWIMSY_BOT_CHANNELS): its READY names no user id, so its own messages "
+                    "could not be told apart",
+                    b.text);
+        buf_free(&b);
+    }
     if (env.nrepos) {
         Buf b = {0};
         int i;
@@ -259,20 +300,19 @@ static void ready(const char* json, size_t size) {
         started = 1;
     }
 }
-/* MESSAGE_CREATE: a person's message in a channel the replies answer in waits for its answer; a bot's or a webhook's
-   (a card) never gets one. One with files goes to the other bot too (ev_hands_files: a bot's as well, which the
-   other bot takes or not), wherever the replies answer */
+/* MESSAGE_CREATE: a person's message in a channel the replies answer in waits for its answer, and a bot's in one of
+   REIWIMSY_BOT_CHANNELS (ev_answered); a webhook's (a card) never gets one. One with files goes to the other bot too
+   (ev_hands_files: a bot's as well, which the other bot takes or not), wherever the replies answer */
 static void take(const char* json, size_t size) {
     EvMessage m;
-    int i, here = !env.nchannels;
     if (hand_files && ev_hands_files(json, size, leave_to)) hand_files(json, size);
     if (!ev_message(json, size, &m)) return;
     if (leave_to && ev_mentions(json, size, leave_to)) { /* the other bot's: its commands may hold a #N */
         ev_message_free(&m);
         return;
     }
-    for (i = 0; i < env.nchannels; ++i) here |= env.channels[i] == m.channel;
-    if (here && !ev_push(&waiting, &m))
+    if (ev_answered(&m, env.channels, env.nchannels, env.bot_channels, env.nbot_channels, self, leave_to) &&
+        !ev_push(&waiting, &m))
         rei_log("%d messages wait for an answer already: message %llu in channel %llu gets none", EV_WAITING,
                 (unsigned long long)m.id, (unsigned long long)m.channel);
     ev_message_free(&m);

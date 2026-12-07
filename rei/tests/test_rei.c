@@ -1643,7 +1643,7 @@ static void event_tests(void) {
                   "\\\"#160\\\" \\\\ caf\\u00e9 \\ud83d\\ude00\\n\",\"author\":{\"id\":\"1\",\"username\":\"ana\","
                   "\"bot\":false},\"embeds\":[],\"member\":{\"roles\":[]}}",
                   &m));
-    CHECK(m.id == 1430000000000000000ULL && m.channel == 555555555555555555ULL);
+    CHECK(m.id == 1430000000000000000ULL && m.channel == 555555555555555555ULL && m.author == 1 && !m.bot);
     SAME(m.content, "he said \"#160\" \\ caf\xc3\xa9 \xf0\x9f\x98\x80\n");
     ev_message_free(&m);
     CHECK(!m.content && !m.id);
@@ -1701,10 +1701,40 @@ static void event_tests(void) {
         &m));
     SAME(m.content, "#5");
     ev_message_free(&m);
-    CHECK(!message("{\"id\":\"9\",\"channel_id\":\"3\",\"content\":\"#5\",\"author\":{\"id\":\"4\",\"bot\":true},"
-                   "\"referenced_message\":{\"id\":\"2\",\"channel_id\":\"3\",\"author\":{\"id\":\"1\"}}}",
-                   &m) &&
-          !m.content);
+    CHECK(message("{\"id\":\"9\",\"channel_id\":\"3\",\"content\":\"#5\",\"author\":{\"id\":\"4\",\"bot\":true},"
+                  "\"referenced_message\":{\"id\":\"2\",\"channel_id\":\"3\",\"author\":{\"id\":\"1\"}}}",
+                  &m) &&
+          m.bot && m.author == 4);
+    SAME(m.content, "#5");
+    ev_message_free(&m);
+    /* who gets an answer: a person anywhere the replies answer (every channel with no list); a bot only in a bot
+       channel, and never ReiWimsy itself (user 10), nor Tracer (user 20), nor anyone while its own id is unknown */
+    {
+        static const u64 answered[] = {3, 30}, bots[] = {30};
+        EvMessage p = {0}, bot = {0};
+        p.channel = 3;
+        p.author = 1;
+        CHECK(ev_answered(&p, answered, 2, bots, 1, 10, 20) && ev_answered(&p, NULL, 0, NULL, 0, 0, 0));
+        p.channel = 4;
+        CHECK(!ev_answered(&p, answered, 2, bots, 1, 10, 20) && ev_answered(&p, NULL, 0, NULL, 0, 10, 20));
+        bot.bot = 1;
+        bot.author = 4;
+        bot.channel = 30;
+        CHECK(ev_answered(&bot, answered, 2, bots, 1, 10, 20));
+        CHECK(ev_answered(&bot, NULL, 0, bots, 1, 10, 20));      /* every channel for people */
+        CHECK(!ev_answered(&bot, answered, 2, NULL, 0, 10, 20)); /* no bot channel: as before, no bot */
+        CHECK(!ev_answered(&bot, NULL, 0, NULL, 0, 10, 20));
+        CHECK(!ev_answered(&bot, answered, 2, bots, 1, 0, 20)); /* its own id unknown */
+        bot.channel = 3;                                        /* answered for people, not for bots */
+        CHECK(!ev_answered(&bot, answered, 2, bots, 1, 10, 20));
+        bot.channel = 30;
+        bot.author = 10; /* its own */
+        CHECK(!ev_answered(&bot, answered, 2, bots, 1, 10, 20));
+        bot.author = 20; /* Tracer's */
+        CHECK(!ev_answered(&bot, answered, 2, bots, 1, 10, 20));
+        bot.author = 4;
+        CHECK(!ev_answered(&bot, answered, 2, bots, 1, 10, 4)); /* Tracer is whoever the program runs */
+    }
     /* a webhook's (the old cards), one with no author, ids that are no snowflakes, no JSON: never answered */
     CHECK(!message(
               "{\"id\":\"2\",\"channel_id\":\"3\",\"content\":\"#5\",\"author\":{\"id\":\"1\"},\"webhook_id\":\"6\"}",
@@ -1744,6 +1774,14 @@ static void event_tests(void) {
     SAME(user, "ReiWimsy");
     free(user);
     CHECK(!ready_user("{\"user\":{\"username\":7}}") && !ready_user("{\"v\":10}") && !ready_user("nope"));
+    /* READY's own id, which the bot's own messages are told apart by */
+    {
+        static const char ready[] = "{\"v\":10,\"user\":{\"id\":\"1576000000000000000\",\"username\":\"ReiWimsy\"}}";
+        static const char* const none[] = {"{\"user\":{\"id\":7}}", "{\"v\":10}", "nope"};
+        size_t i;
+        CHECK(ev_ready_id(ready, strlen(ready)) == 1576000000000000000ULL);
+        for (i = 0; i < sizeof none / sizeof *none; ++i) CHECK(!ev_ready_id(none[i], strlen(none[i])));
+    }
 }
 /* the messages waiting: oldest first, across the end of the ring; a full queue refuses one, which stays its caller's */
 static void queue_tests(void) {
