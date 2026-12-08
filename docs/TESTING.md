@@ -7,6 +7,7 @@
 * [ReiWimsy](#reiwimsy)
 * [AccordWimsy](#accordwimsy)
 * [Tracer](#tracer)
+* [chatbackup](#chatbackup)
 * [The docs](#the-docs)
 * [The install script](#the-install-script)
 * [The bots against a fake Discord](#the-bots-against-a-fake-discord)
@@ -17,7 +18,8 @@
 What CI runs on each pull request and each push to main (`.github/workflows/test.yml`), with no network and no
 Discord:
 
-    make -C rei test && make -C accordwimsy test && make -C tracer test && python3 scripts/test-mutants.py &&
+    make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
+        python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
         sh scripts/test-check-theme.sh && sh scripts/check-theme.sh
 
@@ -170,6 +172,21 @@ run by hand) keeps RUNS runs like edenprobe 0.9.0's graphics run (1069 cases) on
 FOLDER and, at 1, 10, 100, 250, 500, 1000 runs and on, says the database's size, the Probe pages' and their JSON's, and
 the time the rules and every Probe page take, in the processor's seconds and, in brackets, the clock's (which a busy
 disk lengthens): what the runs cost where Tracer runs.
+
+## chatbackup
+
+`chatbackup/tests/test_chatbackup.py`, against a fake Discord and a fake Fluxer served on 127.0.0.1 (HTTP/1.1, kept
+connections), each with a server's channels, threads, messages, pins, reactions and files: the first pass (the layout,
+each month's file in id order, the files and their SHA-256, who reacted, pins, an archived thread, a channel refused and
+its private threads refused, each said by name); a pass that is not full (only what came, appended, the months before
+not written again; more than a page forward); a full pass (an edit kept, a deletion marked and the message kept, a
+month whose files' addresses were only signed again not written; a month all deleted, a channel emptied; a read cut
+short marking nothing missing; a reaction added later); a full pass when one is due; threads (one archived and read
+not read again, one gone marked only by a full pass, a refused listing marking none); the platform's limits (a 429's
+`retry_after`, `X-RateLimit-Remaining` 0, a 500 tried again, one that keeps failing named); files (one whose bytes are
+not the platform's size not kept and tried again next pass, once a pass; one cut short; one gone; a converted image
+kept with both sizes; a Fluxer file expired); connections the server closed; the lock; `status`; the env file's
+refusals and defaults; and the token in no output.
 
 ## The docs
 

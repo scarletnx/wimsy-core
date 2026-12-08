@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright 2026 the ScarletNX contributors
 #
-# Builds the FreeBSD packages of ReiWimsy, AccordWimsy and Tracer from this checkout, on the FreeBSD release they are
-# for:
+# Builds the FreeBSD packages of ReiWimsy, AccordWimsy, Tracer and chatbackup from this checkout, on the FreeBSD release
+# they are for:
 #
 #   sh dist/freebsd/build.sh [OUT]      OUT: ./packages when not given
 #
-# Writes OUT/reiwimsy-<VERSION>.pkg, OUT/accordwimsy-<VERSION>.pkg and OUT/tracer-<VERSION>.pkg, VERSION from the file
-# at the top of the checkout. Needs git, gmake, pkgconf, curl, ca_root_nss, sqlite3 and libmicrohttpd installed (pkg
-# install git gmake pkgconf curl ca_root_nss sqlite3 libmicrohttpd) and the network, for Concord. Each program's tests
-# run before it is packaged, and Concord's own before it is used.
+# Writes OUT/reiwimsy-<VERSION>.pkg, OUT/accordwimsy-<VERSION>.pkg, OUT/tracer-<VERSION>.pkg and
+# OUT/chatbackup-<VERSION>.pkg, VERSION from the file at the top of the checkout. Needs git, gmake, pkgconf, curl,
+# ca_root_nss, sqlite3, libmicrohttpd and python3 installed (pkg install git gmake pkgconf curl ca_root_nss sqlite3
+# libmicrohttpd python3) and the network, for Concord. Each program's tests run before it is packaged, and Concord's own
+# before it is used.
 # ReiWimsy and Tracer link Concord statically: Concord CONCORD_VERSION at CONCORD_COMMIT, its reflect-c submodule at
 # REFLECTC_COMMIT, the fixes CONCORD_PATCHES names applied over it in that order. A package depends on the packages
 # this machine has installed of curl and ca_root_nss (and git, for AccordWimsy), at the versions it has.
@@ -110,8 +111,9 @@ done
 (cd "$work/concord" && gmake -s install PREFIX="$work/concord-prefix" SHAREDIR="$work/concord-prefix/share")
 
 # The programs, built and tested from a copy, so the checkout keeps no objects
-cp -R "$top/rei" "$top/accordwimsy" "$top/tracer" "$work/"
+cp -R "$top/rei" "$top/accordwimsy" "$top/tracer" "$top/chatbackup" "$work/"
 (cd "$work/accordwimsy" && make -s clean && make -s test)
+(cd "$work/chatbackup" && make -s test)
 # Tracer's log summary demangles through the C++ runtime, libc++'s in base; reiwimsy runs Tracer too
 (cd "$work/tracer" && make -s clean && make -s test CXXRT=-lc++ && make -s CONCORD="$work/concord-prefix" CXXRT=-lc++)
 (cd "$work/rei" && make -s clean && make -s test && make -s CONCORD="$work/concord-prefix" CXXRT=-lc++)
@@ -159,3 +161,18 @@ install -m 644 "$here/tracer-nginx.conf" "$s/share/examples/tracer/nginx.conf"
 # libarchive is base's
 tdeps=$(deps curl ca_root_nss sqlite3 libmicrohttpd)
 package tracer "ScarletNX's game reports from Discord, drawn as a static site" net-im/tracer "$tdeps"
+
+s=$work/stage/chatbackup/usr/local
+install -d "$s/bin" "$s/etc/chatbackup" "$s/share/examples/chatbackup"
+# cron's PATH has no /usr/local/bin, where the python3 package puts python3
+sed '1s|^#!/usr/bin/env python3$|#!/usr/local/bin/python3|' "$work/chatbackup/chatbackup.py" > "$s/bin/chatbackup"
+head -n 1 "$s/bin/chatbackup" | grep -qx '#!/usr/local/bin/python3' || {
+	echo "chatbackup.py does not start with #!/usr/bin/env python3" >&2
+	exit 1
+}
+chmod 755 "$s/bin/chatbackup"
+install -m 644 "$here/chatbackup.env.sample" "$s/etc/chatbackup/chatbackup.env.sample"
+install -m 644 "$here/chatbackup.cron" "$s/share/examples/chatbackup/chatbackup.cron"
+install -m 644 "$here/chatbackup.newsyslog" "$s/share/examples/chatbackup/chatbackup.newsyslog"
+cdeps=$(deps python3 ca_root_nss)
+package chatbackup "A Discord server's and a Fluxer community's history, kept in a folder" net-im/chatbackup "$cdeps"

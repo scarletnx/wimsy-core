@@ -13,6 +13,8 @@
   * [Tracer's Discord application](#tracers-discord-application)
   * [Tracer beside ReiWimsy, in one process](#tracer-beside-reiwimsy-in-one-process)
 * [AccordWimsy](#accordwimsy)
+* [chatbackup](#chatbackup)
+  * [chatbackup's bots](#chatbackups-bots)
 * [Upgrade and removal](#upgrade-and-removal)
 * [Another machine: what changes](#another-machine-what-changes)
 
@@ -41,6 +43,7 @@ Bastille's and noirjail.sh's; each one's own help says what Bastille and pf do u
 | `gitscarlet` | Forgejo, on 3000 | isolated | DNS only; reached by `gitedge` and `gitsync` on 3000 |
 | `gitedge` | cloudflared, the forge's tunnel | isolated | Cloudflare's edge (7844, TCP and UDP), `gitscarlet` on 3000 |
 | `status` | Gatus, nginx in front of it, and cloudflared, the status page's tunnel | the host's LAN bridge | the addresses it checks, Cloudflare |
+| `chatbackup` | chatbackup, from cron, its folder a dataset of the host's mounted in | the host's LAN bridge | Discord and its CDN, Fluxer and its media |
 
 An isolated jail asks `ISOLATED_DNS` for names and reaches no package repository: its packages come from the host's
 (noirjail.sh's `jail pkg` mounts them in). The forge's three jails are made in [Forge](./FORGE.md#the-jails), the
@@ -50,8 +53,8 @@ status page's in [Status page](./STATUS.md#putting-it-up).
 
 Built on the jails' FreeBSD release ([Build](./BUILD.md#the-freebsd-packages)):
 
-    pkg install git gmake pkgconf curl ca_root_nss sqlite3 libmicrohttpd
-    sh dist/freebsd/build.sh             # packages/reiwimsy-<VERSION>.pkg, tracer-<VERSION>.pkg, accordwimsy-<VERSION>.pkg
+    pkg install git gmake pkgconf curl ca_root_nss sqlite3 libmicrohttpd python3
+    sh dist/freebsd/build.sh             # packages/reiwimsy-, tracer-, accordwimsy- and chatbackup-<VERSION>.pkg
 
 then into a jail:
 
@@ -221,12 +224,53 @@ start processes in it, so its guard group is paused first.
 What someone has to see goes to `accordwimsy.err`; noirjail.sh's `JAIL_LOG_MAIL` mails its new lines, and its
 `JAIL_FRESH` reads `ACCORDWIMSY_FRESH` to say when a mirror falls behind ([Forge](./FORGE.md#accordwimsys-jail)).
 
+## chatbackup
+
+1. A dataset of its own on the host, which the host's snapshots take with the rest (sanoid's template for `zroot`
+   reaches every dataset under it), its jail, and the dataset mounted where the program keeps its folder:
+
+       zfs create zroot/backup/chat-scarletnx
+       bastille create chatbackup 15.1-RELEASE <ip> <interface>
+       sh scripts/install.sh chatbackup packages/chatbackup-$(cat VERSION).pkg
+       bastille mount chatbackup /zroot/backup/chat-scarletnx /var/db/chatbackup nullfs rw 0 0
+       bastille cmd chatbackup chown chatbackup:chatbackup /var/db/chatbackup
+
+2. A bot of each platform that reads the server's history ([below](#chatbackups-bots)), and their tokens.
+3. The env file the package made, `/usr/local/etc/chatbackup/chatbackup.env` (its user's, 600): each platform's token
+   and server id, and the other keys [chatbackup](./CHATBACKUP.md#settings) lists.
+4. A first pass by hand, which reads everything (12 GB of files took this server's first), then what it says:
+
+       jexec chatbackup su -m chatbackup -c '/usr/local/bin/chatbackup run'
+       jexec chatbackup su -m chatbackup -c '/usr/local/bin/chatbackup status'
+
+5. Its cron line and its log rotation, from the package's examples:
+
+       cp /usr/local/share/examples/chatbackup/chatbackup.cron /usr/local/etc/cron.d/chatbackup
+       cp /usr/local/share/examples/chatbackup/chatbackup.newsyslog /usr/local/etc/newsyslog.conf.d/chatbackup.conf
+
+   A pass every hour, a full one once a day, its output in `/var/log/chatbackup/chatbackup.log` and `.err`.
+
+What someone has to see goes to `chatbackup.err`: a channel it could not read, a file it could not keep.
+
+### chatbackup's bots
+
+A bot reads what its roles let it read; for a backup that is every channel and thread.
+
+- Discord: an application's bot with **Message Content Intent** on (without it, the messages it reads come with no
+  text), invited with View Channels, Read Message History and Manage Threads (the private threads a bot lists only with
+  it): `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=17179935744`, and a role
+  that lets it into the channels the server keeps from others.
+- Fluxer: an application's bot (its token `<application id>.<secret>`, shown once), installed into the community by
+  someone who has MANAGE_GUILD or ADMINISTRATOR there (Fluxer's OAuth2 `bot` scope; an invite link adds people, not
+  bots), with View Channels and Read Message History.
+
 ## Upgrade and removal
 
 A new version: build the packages again and run `scripts/install.sh` again for each jail. Each of the package's
 services that was running in that jail starts again on the new program: `reiwimsy` in `discordbots`, `tracer` in
 `tracer`, `tracer_mcp` in `tracerweb`. AccordWimsy's next pass runs the new one (in `gitsync`, `noirjail.sh jail pkg
---name gitsync accordwimsy` with the group paused, from the host's repository). Removal, for each:
+--name gitsync accordwimsy` with the group paused, from the host's repository), and chatbackup's its. Removal, for
+each:
 
     service -j discordbots reiwimsy stop
     pkg -j discordbots delete reiwimsy
@@ -235,8 +279,9 @@ services that was running in that jail starts again on the new program: `reiwims
     service -j tracer tracer stop
     pkg -j tracer delete tracer
 
-AccordWimsy's cron line goes first (`/usr/local/etc/cron.d/accordwimsy`), then its package, with the group paused. The
-env files filled in, the state, the database and the users stay; `pw userdel` and the files by hand take them out.
+AccordWimsy's cron line goes first (`/usr/local/etc/cron.d/accordwimsy`), then its package, with the group paused;
+chatbackup's (`/usr/local/etc/cron.d/chatbackup` in `chatbackup`) before its package too. The env files filled in, the
+state, the database, the backup's dataset and the users stay; `pw userdel` and the files by hand take them out.
 
 ## Another machine: what changes
 
@@ -247,5 +292,6 @@ env files filled in, the state, the database and the users stay; `pw userdel` an
   route, `STATUS_URL`) and Tracer's site (its tunnel's route, `TRACER_URL`, `tracer_mcp_url`).
 - The addresses: `gitscarlet`'s in `ACCORDWIMSY_FORGEJO`, the forge's route and pf's anchors; the status page's, all
   of them in `dist/status/addresses.conf` (`GATUS_PUSH_URL` is the `status` jail's), then `dist/status/render.sh`.
+- chatbackup's dataset, when the host's pool is not `zroot` (the `zfs create` and the `bastille mount` above).
 - The jails' names, when they differ: `discordbots` in `dist/status/push.sh.in`, `gitscarlet` in
   `dist/forge/install.sh`, `tracer` in the `bastille mount` of `tracerweb` above.

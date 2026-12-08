@@ -1,0 +1,5 @@
+chatbackup keeps a Discord server's and a Fluxer community's history in a folder: the
+layout, every channel's and thread's messages with their files, reactions and pins, an
+edit as last seen and a deleted message marked, a pass at a time from cron. Its settings
+are in /usr/local/etc/chatbackup/chatbackup.env, its cron line in
+/usr/local/share/examples/chatbackup/chatbackup.cron.

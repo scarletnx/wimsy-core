@@ -19,6 +19,8 @@ its settings and its service.
   its settings and service
 - [tracer-mcp](./TRACER-MCP.md): the reports for agents: its tools, limits, settings and service
 - [AccordWimsy](./ACCORDWIMSY.md): what a pass mirrors and what not, its state and logs, its commands and settings
+- [chatbackup](./CHATBACKUP.md): a pass and a full pass, files, reactions, pins and threads, what it keeps, its
+  failures, commands and settings
 
 ## The pages
 
