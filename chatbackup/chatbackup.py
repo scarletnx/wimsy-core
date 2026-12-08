@@ -487,7 +487,8 @@ class Pass:
 
     def download(self, a, path):
         """The file whole: every byte its address announces, and the size the platform gives, but for an image the
-        platform converted (Discord keeps a PNG's size as its WebP copy's while its address serves the PNG)."""
+        platform converted: Discord gives the size of its copy (a WebP, a JPEG) while the address serves the PNG that
+        came, saying so in original_content_type or only in the type its address answers with."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + '.part'
         h = hashlib.sha256()
@@ -504,8 +505,10 @@ class Pass:
                 status = f'nothing whole ({type(e).__name__}: {e})'
         got = os.path.getsize(tmp)
         size, announced = a.get('size'), headers.get('Content-Length') if headers else None
-        original, given = a.get('original_content_type'), a.get('content_type')
-        converted = bool(original) and original != given
+        served = (headers.get('Content-Type') or '').split(';')[0].strip() if headers else ''
+        given = (a.get('content_type') or '').split(';')[0].strip()
+        original = (a.get('original_content_type') or served).split(';')[0].strip()
+        converted = bool(original) and bool(given) and original != given
         why = None
         if status != 200:
             why = f"the file's address answers {status}"

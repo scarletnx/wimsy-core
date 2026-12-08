@@ -60,6 +60,7 @@ class Fake:
         self.signature = 0
         self.drop = 0
         self.cut = None
+        self.types = {}
 
     def url(self, name):
         self.signature += 1
@@ -184,6 +185,9 @@ def serve(fake):
                     return
                 self.send_response(200)
                 self.send_header('Content-Length', str(len(data)))
+                name = u.path[len('/files/') :]
+                if name in fake.types:
+                    self.send_header('Content-Type', fake.types[name])
                 self.end_headers()
                 if u.path.endswith('/' + str(fake.cut)):
                     self.wfile.write(data[: len(data) // 2])
@@ -434,6 +438,26 @@ class Passes(Base):
         f = self.kept('10')[mid]['files'][0]
         self.assertEqual((f['size'], f['platform_size']), (300, 120))
         self.assertIn('gives it as image/webp, its address serves the image/png', f['converted'])
+
+    def test_an_image_whose_address_serves_another_type_is_kept(self):
+        self.fake.files['shot2.png'] = b'q' * 400
+        self.fake.types['shot2.png'] = 'image/png'
+        mid = sf(2026, 11, 24)
+        m = self.fake.add('10', mid, 'a screenshot', files=['shot2.png'])
+        m['attachments'][0].update({'size': 150, 'content_type': 'image/jpeg'})
+        self.assertEqual(self.run_pass(), 0, self.err)
+        f = self.kept('10')[mid]['files'][0]
+        self.assertEqual((f['size'], f['platform_size']), (400, 150))
+        self.assertIn('gives it as image/jpeg, its address serves the image/png', f['converted'])
+
+    def test_a_size_that_differs_with_the_same_type_is_refused(self):
+        self.fake.files['same.png'] = b's' * 400
+        self.fake.types['same.png'] = 'image/png'
+        mid = sf(2026, 11, 24, 1)
+        m = self.fake.add('10', mid, 'same type', files=['same.png'])
+        m['attachments'][0].update({'size': 150, 'content_type': 'image/png'})
+        self.assertEqual(self.run_pass(), 1)
+        self.assertIn('same.png: 400 bytes came, discord says 150', self.err)
 
     def test_a_file_cut_short_is_not_kept(self):
         self.fake.files['big.bin'] = b'b' * 5000
