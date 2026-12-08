@@ -13,7 +13,9 @@ for f in "$here"/*.plist; do
 	awk -v name="dist/freebsd/$(basename "$f")" '
 		/^@mode / { mode = $2 }
 		/^@dir / && mode != "755" {
-			printf "%s:%d: %s is made under @mode %s: a folder needs 755\n", name, NR, $0, mode == "" ? "none" : mode
+			shown = mode
+			if (shown == "") shown = "none"
+			printf "%s:%d: %s is made under @mode %s: a folder needs 755\n", name, NR, $0, shown
 			bad = 1
 		}
 		END { exit bad }' "$f" || fails=$((fails + 1))
