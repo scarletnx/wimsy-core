@@ -25,6 +25,7 @@ None is in this repository; each is made or put in place on the host. `.gitignor
 | Tracer's Discord token, its issues token | `tracer`: `/usr/local/etc/tracer.env` (root's, 600); or, Tracer beside ReiWimsy, `discordbots`: `/usr/local/etc/reiwimsy.env` |
 | AccordWimsy's Forgejo token, its GitHub token | `gitsync`: `/usr/local/etc/accordwimsy/accordwimsy.env` (its user's, 600) |
 | chatbackup's Discord and Fluxer bot tokens | `chatbackup`: `/usr/local/etc/chatbackup/chatbackup.env` (its user's, 600) |
+| Fluxcord's Discord and Fluxer bot tokens | `fluxcord`: `/usr/local/etc/fluxcord.env` (its user's, 600), read by its `config.js` |
 | Forgejo's `SECRET_KEY`, `INTERNAL_TOKEN`, `JWT_SECRET` | `gitscarlet`: `app.ini`, made in place, never leaving the jail |
 | Each tunnel's connector token | the file `--token-file` names, in `gitedge`, `tracerweb` and `status` |
 | The Cloudflare API token | the file `CLOUDFLARE_TOKEN_FILE` names, on the host |
@@ -46,6 +47,7 @@ environment (`GIT_CONFIG_*`), and `push.sh` gives curl the push token from its h
 | Tracer's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History; the scope `applications.commands`, for `/tracer` |
 | chatbackup's Discord invite | the server | View Channels, Read Message History, Manage Threads (to list the private threads; it changes none) |
 | chatbackup's Fluxer bot | the community | View Channels, Read Message History |
+| Fluxcord's Discord invite | the server | what it checks for in a bridged channel ([Fluxcord](./FLUXCORD.md#its-discord-application)): sending, webhooks, messages and threads managed, channels managed for their topics; no Mention Everyone |
 
 ReiWimsy's gateway asks for the Message Content intent (it reads a message's text for the numbers it names, and with
 `TRACER_AUTO` hands Tracer the messages with files that do not mention it); Tracer's asks for no privileged intent,
@@ -64,7 +66,10 @@ answers the internet holds no token and cannot change the site. The forge's thre
 holds the GitHub token (`gitsync`) answers no one, the one that answers the internet (`gitedge`) holds no token, and
 Forgejo (`gitscarlet`) reaches nothing but DNS; a guard stops the three at the first process, socket or file it never
 learned ([Forge](./FORGE.md#the-guard)). chatbackup's jail answers no one either, and holds the backup in a dataset of
-the host's mounted into it, whose snapshots, taken by the host, the jail can neither change nor destroy.
+the host's mounted into it, whose snapshots, taken by the host, the jail can neither change nor destroy. Fluxcord's
+jail runs code that is not this repository's, at a commit read before it runs, its dependencies by its lockfile's
+checksums, with its voice bridging and its healthcheck's HTTP server off, so that it listens on no port; it reaches
+Discord, Fluxer and its author's site ([Fluxcord](./FLUXCORD.md#its-jail)).
 
 ## Tracer's workers
 
@@ -107,6 +112,8 @@ searches in time linear in what it reads; nginx limits its requests by client an
   for one, or, in the channels of `TRACER_AUTO`, a message with a ScarletNX log and no mention, whose reply says that
   deleting the message deletes the report ([Tracer](./TRACER.md#a-log-in-a-help-channel)).
 - AccordWimsy copies what GitHub shows publicly, each issue and comment opening with its GitHub author, day and link.
+- Fluxcord keeps which message here is which there, for edits, deletions and replies, and no text
+  (`/var/db/fluxcord/fluxcord.db`).
 - chatbackup keeps everything its bots can read, as each platform gives it: every message with its author, its files,
   who reacted to it; that is its job. A message edited is kept as last seen and one deleted stays, marked, and the
   host's snapshots keep each day as it was: a backup forgets nothing by itself. Its folder is its user's alone (700)

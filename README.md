@@ -10,6 +10,7 @@ The services around [ScarletNX](https://github.com/scarletnx/ScarletNX), as Free
 | [Tracer](docs/TRACER.md) (`tracer/`) | the game reports people send it on Discord, a log and screenshots each, kept and drawn as a static site grouped by game |
 | [tracer-mcp](docs/TRACER-MCP.md) (`tracer/`) | those reports for agents, as an MCP server beside the site |
 | [AccordWimsy](docs/ACCORDWIMSY.md) (`accordwimsy/`) | the GitHub organization kept the same on a Forgejo, every 10 minutes |
+| [Fluxcord](docs/FLUXCORD.md) (`dist/fluxcord/`) | the Discord server and the Fluxer community bridged both ways by Fluxcord, run here at a pinned commit |
 | [chatbackup](docs/CHATBACKUP.md) (`chatbackup/`) | the Discord server's and the Fluxer community's history kept in a dataset, every hour: messages with their files, reactions and pins, edits as last seen, deleted ones marked |
 
 Beside them, the pages they show on: the [status page](docs/STATUS.md) (`dist/status`, Gatus) and the
@@ -31,8 +32,8 @@ The tests, on Linux or FreeBSD: `make -C rei test`, `make -C chatbackup test`, a
 
 - [Install](docs/INSTALL.md): the host, the jails, the packages and each service, from nothing; upgrades and removal
 - [ReiWimsy](docs/REIWIMSY.md), [Tracer](docs/TRACER.md), [tracer-mcp](docs/TRACER-MCP.md),
-  [AccordWimsy](docs/ACCORDWIMSY.md) and [chatbackup](docs/CHATBACKUP.md): what each does, its settings, its service and
-  what it keeps
+  [AccordWimsy](docs/ACCORDWIMSY.md), [chatbackup](docs/CHATBACKUP.md) and [Fluxcord](docs/FLUXCORD.md): what each
+  does, its settings, its service and what it keeps
 - [The forge](docs/FORGE.md), [the status page](docs/STATUS.md) and [their themes](docs/THEMES.md)
 - [Security](docs/SECURITY.md): the secrets and where each lives, what each token and jail reaches, what the bots keep
   of people

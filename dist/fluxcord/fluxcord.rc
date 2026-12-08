@@ -1,0 +1,42 @@
+#!/bin/sh
+# PROVIDE: fluxcord
+# REQUIRE: LOGIN NETWORKING
+# KEYWORD: shutdown
+#
+# Fluxcord, the Discord and Fluxer bridge (docs/FLUXCORD.md), run by daemon(8) as the fluxcord user from fluxcord_dir
+# and started again 30 s after it stops, its output in syslog. Its tokens are in fluxcord_env_file (its user's, mode
+# 600), which its config.js reads; its database in fluxcord_data, which only it reads. Its database's migrations run
+# before each start.
+
+. /etc/rc.subr
+
+name=fluxcord
+rcvar=fluxcord_enable
+load_rc_config $name
+
+: ${fluxcord_enable:=NO}
+: ${fluxcord_dir:=/usr/local/fluxcord}
+: ${fluxcord_env_file:=/usr/local/etc/fluxcord.env}
+: ${fluxcord_data:=/var/db/fluxcord}
+
+pidfile=/var/run/${name}.pid
+command=/usr/sbin/daemon
+command_args="-f -r -R 30 -S -T ${name} -u ${name} -P ${pidfile} /usr/local/bin/node ${fluxcord_dir}/index.js"
+fluxcord_chdir=${fluxcord_dir}
+start_precmd="${name}_precmd"
+
+fluxcord_precmd()
+{
+	if [ ! -s "${fluxcord_env_file}" ] || grep -q '^FLUXCORD_[A-Z_]*TOKEN=$' "${fluxcord_env_file}"; then
+		echo "${fluxcord_env_file} lacks a token: fill it in first"
+		return 1
+	fi
+	install -d -o fluxcord -g fluxcord -m 700 "${fluxcord_data}"
+	export FLUXCORD_ENV_FILE="${fluxcord_env_file}" FLUXCORD_DATA_DIR="${fluxcord_data}"
+	(cd "${fluxcord_dir}" && su -m fluxcord -c "/usr/local/bin/node node_modules/.bin/tsx migrate.ts") || {
+		echo "${name}: its database's migrations failed: not started"
+		return 1
+	}
+}
+
+run_rc_command "$@"
