@@ -190,7 +190,9 @@ signed with the secret gets 401, unsigned, and a log line with the address and w
 hold is not the service's. `install.sh` makes the secret once (`openssl rand -hex 32`); the asking bot keeps a copy in a
 600 file of its own.
 
-    sysrc -j fluxcord fluxcord_link_listen=192.168.28.1:8766
+A port alone listens on every address of the jail, which has its own and the loopback's:
+
+    sysrc -j fluxcord fluxcord_link_listen=8766
     service -j fluxcord fluxcord_link restart
 
 ## Settings
