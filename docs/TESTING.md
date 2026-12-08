@@ -8,6 +8,7 @@
 * [AccordWimsy](#accordwimsy)
 * [Tracer](#tracer)
 * [chatbackup](#chatbackup)
+* [Fluxcord](#fluxcord)
 * [The docs](#the-docs)
 * [The install script](#the-install-script)
 * [The bots against a fake Discord](#the-bots-against-a-fake-discord)
@@ -19,7 +20,7 @@ What CI runs on each pull request and each push to main (`.github/workflows/test
 Discord:
 
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
-        python3 scripts/test-mutants.py &&
+        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs && python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
         sh scripts/test-check-theme.sh && sh scripts/check-theme.sh
 
@@ -187,6 +188,19 @@ not read again, one gone marked only by a full pass, a refused listing marking n
 not the platform's size not kept and tried again next pass, once a pass; one cut short; one gone; a converted image
 kept with both sizes; a Fluxer file expired); connections the server closed; the lock; `status`; the env file's
 refusals and defaults; and the token in no output.
+
+## Fluxcord
+
+`dist/fluxcord/test-install.sh` runs `install.sh` against a fake jail (`jls` and `jexec` on `PATH`) and a local
+repository whose commit a copy of it pins: a jail not running refused; a first install (the commit's files and its
+id, `config.js`, the rc script, the env file from its sample at 600 and the user its owner, the packages, pnpm at its
+pin and the lockfile alone against node's headers, no service started); an upgrade (the one before kept beside it, the
+env file filled in kept, a running service restarted); a pnpm that fails leaving the installed one in place and its
+attempt, which the next install refuses to start over; and a commit the repository lacks installing nothing.
+
+`dist/fluxcord/test-config.mjs` loads `config.js` with env files made for it: every value and the ports off, the data
+folder from the service, a needed key empty, a key it does not know, an id that is not digits and a line with no `=`,
+each stopping it, named, with no token in what it says.
 
 ## The docs
 

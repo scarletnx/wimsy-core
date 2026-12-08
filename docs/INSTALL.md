@@ -44,6 +44,7 @@ Bastille's and noirjail.sh's; each one's own help says what Bastille and pf do u
 | `gitedge` | cloudflared, the forge's tunnel | isolated | Cloudflare's edge (7844, TCP and UDP), `gitscarlet` on 3000 |
 | `status` | Gatus, nginx in front of it, and cloudflared, the status page's tunnel | the host's LAN bridge | the addresses it checks, Cloudflare |
 | `chatbackup` | chatbackup, from cron, its folder a dataset of the host's mounted in | the host's LAN bridge | Discord and its CDN, Fluxer and its media |
+| `fluxcord` | Fluxcord, the Discord and Fluxer bridge ([Fluxcord](./FLUXCORD.md)) | the host's LAN bridge | Discord and its CDN, Fluxer and its media, Fluxcord's author's site |
 
 An isolated jail asks `ISOLATED_DNS` for names and reaches no package repository: its packages come from the host's
 (noirjail.sh's `jail pkg` mounts them in). The forge's three jails are made in [Forge](./FORGE.md#the-jails), the

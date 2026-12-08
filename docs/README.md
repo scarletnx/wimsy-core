@@ -19,6 +19,8 @@ its settings and its service.
   its settings and service
 - [tracer-mcp](./TRACER-MCP.md): the reports for agents: its tools, limits, settings and service
 - [AccordWimsy](./ACCORDWIMSY.md): what a pass mirrors and what not, its state and logs, its commands and settings
+- [Fluxcord](./FLUXCORD.md): the Discord and Fluxer bridge at a pinned commit: what it bridges, its jail, installing it,
+  bridging the channels, its settings and service, a newer one
 - [chatbackup](./CHATBACKUP.md): a pass and a full pass, files, reactions, pins and threads, what it keeps, its
   failures, commands and settings
 
