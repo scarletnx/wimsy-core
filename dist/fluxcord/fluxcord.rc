@@ -33,7 +33,8 @@ fluxcord_precmd()
 	fi
 	install -d -o fluxcord -g fluxcord -m 700 "${fluxcord_data}"
 	export FLUXCORD_ENV_FILE="${fluxcord_env_file}" FLUXCORD_DATA_DIR="${fluxcord_data}"
-	(cd "${fluxcord_dir}" && su -m fluxcord -c "/usr/local/bin/node node_modules/.bin/tsx migrate.ts") || {
+	# node_modules/.bin/tsx is pnpm's shell shim, which finds node on PATH
+	(cd "${fluxcord_dir}" && su -m fluxcord -c "env PATH=/usr/local/bin:/usr/bin:/bin node_modules/.bin/tsx migrate.ts") || {
 		echo "${name}: its database's migrations failed: not started"
 		return 1
 	}
