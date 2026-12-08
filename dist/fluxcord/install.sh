@@ -9,7 +9,7 @@
 #
 # The commit is cloned on the host and checked by its id, and its files made ready in the jail's
 # /usr/local/fluxcord.new with this folder's config.js: node, pnpm at PNPM_VERSION and the dependencies by the
-# lockfile's checksums (never resolved again), their native modules built in the jail against node's own headers.
+# lockfile's checksums (never resolved again), their native modules built in the jail against node's and libuv's headers.
 # Only then does it take /usr/local/fluxcord's place, the one there before moved to /usr/local/fluxcord.<its commit>.
 # The user fluxcord, the rc script, and the env file from its sample when there is none (the user's, 600). A running
 # service is restarted on the new one; a service is never turned on here: its env file is filled in first.
@@ -40,8 +40,9 @@ fi
 got=$(git -C "$work/src" rev-parse HEAD)
 [ "$got" = "$FLUXCORD_COMMIT" ] || { echo "the clone is at $got, not $FLUXCORD_COMMIT: nothing installed" >&2; exit 1; }
 
-# ffmpeg converts stickers; python3, gmake and base's compiler build the native modules
-jexec "$jail" pkg install -y "$NODE_PKG" "npm-$NODE_PKG" python3 gmake ffmpeg
+# ffmpeg converts stickers; python3, gmake and base's compiler build the native modules; a jail just made has only
+# pkg's bootstrapper, which asks before it installs pkg unless told yes
+jexec "$jail" env ASSUME_ALWAYS_YES=yes pkg install -y "$NODE_PKG" "npm-$NODE_PKG" python3 gmake ffmpeg
 jexec "$jail" pw groupshow fluxcord > /dev/null 2>&1 || jexec "$jail" pw groupadd fluxcord
 jexec "$jail" pw usershow fluxcord > /dev/null 2>&1 ||
 	jexec "$jail" pw useradd fluxcord -g fluxcord -c "Fluxcord" -d /var/db/fluxcord -s /usr/sbin/nologin
@@ -56,7 +57,8 @@ git -C "$work/src" archive "$FLUXCORD_COMMIT" | tar -x -f - -C "$new"
 echo "$FLUXCORD_COMMIT" > "$new/.commit"
 install -m 644 "$here/config.js" "$new/config.js"
 jexec "$jail" npm install -g "pnpm@$PNPM_VERSION"
-if ! jexec "$jail" env npm_config_nodedir=/usr/local sh -c \
+# FreeBSD's node is built on the system's libuv, whose uv.h is in /usr/local/include, not among node's headers
+if ! jexec "$jail" env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include CXXFLAGS=-I/usr/local/include sh -c \
 	'cd /usr/local/fluxcord.new && pnpm install --prod --frozen-lockfile'; then
 	echo "pnpm install failed in $jail: /usr/local/fluxcord is as it was, /usr/local/fluxcord.new holds the attempt" >&2
 	exit 1
