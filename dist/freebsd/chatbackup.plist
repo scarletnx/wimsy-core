@@ -6,5 +6,6 @@ bin/chatbackup
 etc/chatbackup/chatbackup.env.sample
 share/examples/chatbackup/chatbackup.cron
 share/examples/chatbackup/chatbackup.newsyslog
+@mode 755
 @dir share/examples/chatbackup
 @dir etc/chatbackup

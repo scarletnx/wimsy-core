@@ -110,6 +110,8 @@ for t in $CONCORD_TESTS; do
 done
 (cd "$work/concord" && gmake -s install PREFIX="$work/concord-prefix" SHAREDIR="$work/concord-prefix/share")
 
+sh "$here/check-plists.sh"
+
 # The programs, built and tested from a copy, so the checkout keeps no objects
 cp -R "$top/rei" "$top/accordwimsy" "$top/tracer" "$top/chatbackup" "$work/"
 (cd "$work/accordwimsy" && make -s clean && make -s test)
