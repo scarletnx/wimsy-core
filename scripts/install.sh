@@ -27,7 +27,8 @@ for file in "$@"; do
 	name=$(pkg query -F "$file" %n)
 	deps=$(pkg query -F "$file" %dn)
 	files=$(pkg query -F "$file" %Fp)
-	[ -z "$deps" ] || jexec "$jail" pkg install -y $deps
+	# a jail just made has only pkg's bootstrapper, which asks before it installs pkg unless told yes
+	[ -z "$deps" ] || jexec "$jail" env ASSUME_ALWAYS_YES=yes pkg install -y $deps
 	base=$(basename "$file")
 	install -m 644 "$file" "$root/tmp/$base"
 	jexec "$jail" pkg add -f "/tmp/$base"

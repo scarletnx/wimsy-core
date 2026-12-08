@@ -85,16 +85,16 @@ case_() {
 }
 
 case_ "tracer_mcp, which runs where the site is served, restarted there" tracerweb tracer tracer_mcp 0 \
-	"tracerweb: pkg install -y curl|tracerweb: service tracer_mcp restart" "tracerweb: service tracer restart"
+	"tracerweb: env ASSUME_ALWAYS_YES=yes pkg install -y curl|tracerweb: service tracer_mcp restart" "tracerweb: service tracer restart"
 case_ "tracer restarted in its own jail, tracer_mcp left off" tracer tracer tracer 0 \
 	"tracer: service tracer restart" "tracer: service tracer_mcp restart"
 case_ "both restarted where both run" tracer tracer "tracer tracer_mcp" 0 \
 	"tracer: service tracer restart|tracer: service tracer_mcp restart"
 case_ "a service not running stays so" discordbots reiwimsy "" 0 \
-	"discordbots: pkg install -y curl ca_root_nss|discordbots: pkg add -f /tmp/reiwimsy.pkg" \
+	"discordbots: env ASSUME_ALWAYS_YES=yes pkg install -y curl ca_root_nss|discordbots: pkg add -f /tmp/reiwimsy.pkg" \
 	"discordbots: service reiwimsy restart"
 case_ "a package with no service and no dependency" gitsync accordwimsy "" 0 "gitsync: pkg add -f /tmp/accordwimsy.pkg" \
-	"gitsync: pkg install -y"
+	"gitsync: env ASSUME_ALWAYS_YES=yes pkg install -y"
 rm -rf "$t/root"
 mkdir "$t/root"
 if FAKE=$t PATH="$t/bin:$PATH" sh "$here/install.sh" nojail "$t/reiwimsy.pkg" > "$t/out" 2>&1 ||
