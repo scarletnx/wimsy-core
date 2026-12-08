@@ -112,8 +112,8 @@ searches in time linear in what it reads; nginx limits its requests by client an
   for one, or, in the channels of `TRACER_AUTO`, a message with a ScarletNX log and no mention, whose reply says that
   deleting the message deletes the report ([Tracer](./TRACER.md#a-log-in-a-help-channel)).
 - AccordWimsy copies what GitHub shows publicly, each issue and comment opening with its GitHub author, day and link.
-- Fluxcord keeps which message here is which there, for edits, deletions and replies, and no text
-  (`/var/db/fluxcord/fluxcord.db`).
+- Fluxcord keeps which message here is which there with its author's id, for edits, deletions and replies, and what
+  people set for themselves (opting out of the bridge), and no message's text (`/var/db/fluxcord/fluxcord.db`).
 - chatbackup keeps everything its bots can read, as each platform gives it: every message with its author, its files,
   who reacted to it; that is its job. A message edited is kept as last seen and one deleted stays, marked, and the
   host's snapshots keep each day as it was: a backup forgets nothing by itself. Its folder is its user's alone (700)

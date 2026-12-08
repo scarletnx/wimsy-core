@@ -47,8 +47,9 @@ A jail of its own on the host's LAN bridge, which answers no one and reaches onl
 - while it is installed, the FreeBSD package mirrors and `registry.npmjs.org`.
 
 The jail is made by the host's tools ([Install](./INSTALL.md#the-jails)); what it may reach is noirjail.sh's `firewall
-jail <name> egress allow`. Its database, `/var/db/fluxcord/fluxcord.db`, holds which message here is which there, and
-no text.
+jail <name> egress allow`. Its database, `/var/db/fluxcord/fluxcord.db`, holds which message here is which there with
+its author's id (`MessageLink` in its `db/index.js`), the bridges, and what people set for themselves (opting out of
+the bridge), and no message's text.
 
 ## Installing it
 
