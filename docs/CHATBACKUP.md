@@ -100,7 +100,7 @@ Each line of a month's file is an envelope around the message as the platform ga
 
 The message stays as the platform gave it, untouched, so that whatever reads that platform's messages reads it; the
 envelope holds what chatbackup adds. A file's entry that could not be kept has `error` in place of `sha256`; one an
-image Discord converted (it gives a PNG's size as its WebP copy's, while the address serves the PNG) has
+image Discord converted (it gives a PNG's size as its WebP or JPEG copy's, while the address serves the PNG) has
 `platform_size`, the size Discord gives, and `converted`, beside the size of the file kept.
 
 ## When something fails
