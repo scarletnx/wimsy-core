@@ -185,10 +185,10 @@ not written again; more than a page forward); a full pass (an edit kept, a delet
 month whose files' addresses were only signed again not written; a month all deleted, a channel emptied; a read cut
 short marking nothing missing; a reaction added later); a full pass when one is due; threads (one archived and read
 not read again, one gone marked only by a full pass, a refused listing marking none); the platform's limits (a 429's
-`retry_after`, `X-RateLimit-Remaining` 0, a 500 tried again, one that keeps failing named); files (one whose bytes are
-not the platform's size not kept and tried again next pass, once a pass; one cut short; one gone; a converted image
-kept with both sizes; a Fluxer file expired); connections the server closed; the lock; `status`; the env file's
-refusals and defaults; and the token in no output.
+`retry_after`, `X-RateLimit-Remaining` 0, a 500 tried again, one that keeps failing named); files (one that is no image
+and whose bytes are not the platform's size not kept and tried again next pass, once a pass; one cut short; one gone;
+images whose size Discord misstates, converted or of the same type, kept with both sizes; a Fluxer file expired);
+connections the server closed; the lock; `status`; the env file's refusals and defaults; and the token in no output.
 
 ## Fluxcord
 

@@ -437,7 +437,7 @@ class Passes(Base):
         self.assertEqual(self.run_pass(), 0, self.err)
         f = self.kept('10')[mid]['files'][0]
         self.assertEqual((f['size'], f['platform_size']), (300, 120))
-        self.assertIn('gives it as image/webp, its address serves the image/png', f['converted'])
+        self.assertIn('gives it as image/webp, its address serves the image/png', f['note'])
 
     def test_an_image_whose_address_serves_another_type_is_kept(self):
         self.fake.files['shot2.png'] = b'q' * 400
@@ -448,16 +448,27 @@ class Passes(Base):
         self.assertEqual(self.run_pass(), 0, self.err)
         f = self.kept('10')[mid]['files'][0]
         self.assertEqual((f['size'], f['platform_size']), (400, 150))
-        self.assertIn('gives it as image/jpeg, its address serves the image/png', f['converted'])
+        self.assertIn('gives it as image/jpeg, its address serves the image/png', f['note'])
 
-    def test_a_size_that_differs_with_the_same_type_is_refused(self):
-        self.fake.files['same.png'] = b's' * 400
-        self.fake.types['same.png'] = 'image/png'
+    def test_an_image_of_another_size_and_the_same_type_is_kept(self):
+        self.fake.files['same.jpg'] = b's' * 400
+        self.fake.types['same.jpg'] = 'image/jpeg'
         mid = sf(2026, 11, 24, 1)
-        m = self.fake.add('10', mid, 'same type', files=['same.png'])
-        m['attachments'][0].update({'size': 150, 'content_type': 'image/png'})
+        m = self.fake.add('10', mid, 'same type', files=['same.jpg'])
+        m['attachments'][0].update({'size': 1500, 'content_type': 'image/jpeg'})
+        self.assertEqual(self.run_pass(), 0, self.err)
+        f = self.kept('10')[mid]['files'][0]
+        self.assertEqual((f['size'], f['platform_size']), (400, 1500))
+        self.assertEqual(f['note'], 'discord gives 1500 bytes for this image, its address served 400')
+
+    def test_a_file_that_is_no_image_keeps_the_size_check(self):
+        self.fake.files['log.txt'] = b'l' * 400
+        self.fake.types['log.txt'] = 'text/plain; charset=utf-8'
+        mid = sf(2026, 11, 24, 2)
+        m = self.fake.add('10', mid, 'a log', files=['log.txt'])
+        m['attachments'][0].update({'size': 150, 'content_type': 'text/plain; charset=utf-8'})
         self.assertEqual(self.run_pass(), 1)
-        self.assertIn('same.png: 400 bytes came, discord says 150', self.err)
+        self.assertIn('log.txt: 400 bytes came, discord says 150', self.err)
 
     def test_a_file_cut_short_is_not_kept(self):
         self.fake.files['big.bin'] = b'b' * 5000
