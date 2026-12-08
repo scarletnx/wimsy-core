@@ -62,7 +62,8 @@ size it gives as its copy's); its SHA-256 is kept beside it. A file that could n
 fewer or more bytes came, or Fluxer let it expire, as it does to files by their size: `expires_at`) is said with its
 message, its attachment and why, and its message is fetched again on each later pass, for an address signed anew, until
 the file is kept or the message is gone. Discord signs a file's address for a day and Fluxer for a day too, so a pass
-fetches each file in the same pass that reads its message.
+fetches each file in the same pass that reads its message. A file an edit took off its message stays, its entry marked
+with `removed_since`.
 
 For each reaction, the users who reacted are kept with the message (a Discord super reaction's under its emoji and
 ` (burst)`); a full pass fetches them again for a message whose reactions changed. Each channel's pins are kept in
