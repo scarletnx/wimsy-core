@@ -486,9 +486,9 @@ class Pass:
             self.state['pending'].remove(pending)
 
     def download(self, a, path):
-        """The file whole: every byte its address announces, and the size the platform gives, but for an image the
-        platform converted: Discord gives the size of its copy (a WebP, a JPEG) while the address serves the PNG that
-        came, saying so in original_content_type or only in the type its address answers with."""
+        """The file whole: every byte its address announces, and the size the platform gives but for an image's, which
+        Discord gives for a copy of its own (a WebP or a JPEG, smaller or larger) while the address serves the file
+        that came, saying so in original_content_type, in the type the address answers with, or not at all."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + '.part'
         h = hashlib.sha256()
@@ -509,21 +509,26 @@ class Pass:
         given = (a.get('content_type') or '').split(';')[0].strip()
         original = (a.get('original_content_type') or served).split(';')[0].strip()
         converted = bool(original) and bool(given) and original != given
+        image = given.startswith('image/') or original.startswith('image/')
         why = None
         if status != 200:
             why = f"the file's address answers {status}"
         elif announced is not None and got != int(announced):
             why = f'{got} bytes came of the {announced} its address announced'
-        elif size is not None and got != size and not converted:
+        elif size is not None and got != size and not image:
             why = f'{got} bytes came, {self.name} says {size}'
         if why:
             os.remove(tmp)
             return {'error': why}
         os.replace(tmp, path)
         out = {'size': got, 'sha256': h.hexdigest()}
-        if converted and size is not None and got != size:
+        if size is not None and got != size:
             out['platform_size'] = size
-            out['converted'] = f'{self.name} gives it as {given}, its address serves the {original} it came as'
+            out['note'] = (
+                f'{self.name} gives it as {given}, its address serves the {original} it came as'
+                if converted
+                else f'{self.name} gives {size} bytes for this image, its address served {got}'
+            )
         return out
 
     def fetch_reactions(self, channel_id, e):

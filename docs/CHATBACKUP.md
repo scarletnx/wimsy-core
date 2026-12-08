@@ -57,8 +57,9 @@ in the months it did not reach.
 ### Files, reactions and pins
 
 Each attachment is downloaded once, into `files/<channel>/<message>/<attachment>-<name>`, and kept only when every byte
-its address announced came and its size is the one the platform gives (but for an image the platform converted, whose
-size it gives as its copy's); its SHA-256 is kept beside it. A file that could not be kept (its address answers an error,
+its address announced came and, but for an image, its size is the one the platform gives: Discord gives an image's size
+as a copy of its own's (a WebP or a JPEG, smaller or larger), while the address serves the file that came. Its SHA-256
+is kept beside it. A file that could not be kept (its address answers an error,
 fewer or more bytes came, or Fluxer let it expire, as it does to files by their size: `expires_at`) is said with its
 message, its attachment and why, and its message is fetched again on each later pass, for an address signed anew, until
 the file is kept or the message is gone. Discord signs a file's address for a day and Fluxer for a day too, so a pass
@@ -99,9 +100,9 @@ Each line of a month's file is an envelope around the message as the platform ga
      "size": ..., "sha256": ...}], "reactions": {"<emoji>": ["<user id>", ...]}}
 
 The message stays as the platform gave it, untouched, so that whatever reads that platform's messages reads it; the
-envelope holds what chatbackup adds. A file's entry that could not be kept has `error` in place of `sha256`; one an
-image Discord converted (it gives a PNG's size as its WebP or JPEG copy's, while the address serves the PNG) has
-`platform_size`, the size Discord gives, and `converted`, beside the size of the file kept.
+envelope holds what chatbackup adds. A file's entry that could not be kept has `error` in place of `sha256`; an image
+whose size is not the one the platform gives has `platform_size`, that size, and `note`, which says so (and the type
+it gives, when the address serves another), beside the size of the file kept.
 
 ## When something fails
 
