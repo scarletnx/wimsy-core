@@ -1,0 +1,34 @@
+#!/bin/sh
+# PROVIDE: fluxcord_link
+# REQUIRE: LOGIN NETWORKING fluxcord
+# KEYWORD: shutdown
+#
+# The bridge's account links (docs/FLUXCORD.md): link, unlink and whois, answered by Fluxcord's bots on a session of
+# their own, run by daemon(8) as the fluxcord user from Fluxcord's folder and started again 30 s after it stops, its
+# output in syslog. It reads the tokens from Fluxcord's env file through its config.js, and keeps the links in
+# links.json in Fluxcord's data folder, which Fluxcord's patched mention parser reads.
+
+. /etc/rc.subr
+
+name=fluxcord_link
+rcvar=fluxcord_link_enable
+load_rc_config $name
+
+: ${fluxcord_link_enable:=NO}
+: ${fluxcord_link_dir:=/usr/local/fluxcord}
+: ${fluxcord_link_env_file:=/usr/local/etc/fluxcord.env}
+: ${fluxcord_link_data:=/var/db/fluxcord}
+
+pidfile=/var/run/${name}.pid
+command=/usr/sbin/daemon
+command_args="-f -r -R 30 -S -T ${name} -u fluxcord -P ${pidfile} /usr/local/bin/node ${fluxcord_link_dir}/wimsy/service.mjs"
+fluxcord_link_chdir=${fluxcord_link_dir}
+start_precmd="${name}_precmd"
+
+fluxcord_link_precmd()
+{
+	install -d -o fluxcord -g fluxcord -m 700 "${fluxcord_link_data}"
+	export FLUXCORD_ENV_FILE="${fluxcord_link_env_file}" FLUXCORD_DATA_DIR="${fluxcord_link_data}"
+}
+
+run_rc_command "$@"
