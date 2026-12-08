@@ -46,6 +46,7 @@ PROGRAMS = (
     ),
     ('docs/TRACER-MCP.md', ('tracer/src/mcp_main.c',), ('dist/freebsd/tracer-mcp.rc',), None),
     ('docs/ACCORDWIMSY.md', ('accordwimsy/src/*.c',), (), 'dist/freebsd/accordwimsy.env.sample'),
+    ('docs/CHATBACKUP.md', ('chatbackup/chatbackup.py',), (), 'dist/freebsd/chatbackup.env.sample'),
 )
 SCRIPT_DIRS = ('scripts', 'dist')
 SCRIPT_SUFFIXES = ('.sh', '.py', '.rc')

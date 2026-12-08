@@ -2,14 +2,23 @@
 <!-- Copyright 2026 the ScarletNX contributors -->
 # Build
 
+## Index
+
+* [Concord](#concord)
+* [ReiWimsy](#reiwimsy)
+* [Tracer](#tracer)
+* [AccordWimsy](#accordwimsy)
+* [chatbackup](#chatbackup)
+* [The FreeBSD packages](#the-freebsd-packages)
+
 The programs are C99, built with BSD make or GNU make, a C compiler and pkg-config's flags for libcurl (and for
-OpenSSL's libcrypto, AccordWimsy's and Tracer's; SQLite, libarchive, zlib and libmicrohttpd, Tracer's). Run from the
-checkout's top:
+OpenSSL's libcrypto, AccordWimsy's and Tracer's; SQLite, libarchive, zlib and libmicrohttpd, Tracer's), but chatbackup,
+Python 3 with its standard library alone ([below](#chatbackup)). Run from the checkout's top:
 
 | System | What to install |
 |---|---|
-| FreeBSD | `pkg install git gmake pkgconf curl ca_root_nss sqlite3 libmicrohttpd` (libarchive, zlib and OpenSSL are in base) |
-| Debian, Ubuntu | `apt install build-essential pkg-config libcurl4-openssl-dev libssl-dev libsqlite3-dev libarchive-dev zlib1g-dev libmicrohttpd-dev git` |
+| FreeBSD | `pkg install git gmake pkgconf curl ca_root_nss sqlite3 libmicrohttpd python3` (libarchive, zlib and OpenSSL are in base) |
+| Debian, Ubuntu | `apt install build-essential pkg-config libcurl4-openssl-dev libssl-dev libsqlite3-dev libarchive-dev zlib1g-dev libmicrohttpd-dev git python3` |
 
 ReiWimsy and Tracer link [Concord](https://github.com/Cogmasters/concord); their tests, AccordWimsy and tracer-mcp
 build without it.
@@ -67,6 +76,14 @@ ScarletNX's log summary from `tracer/third_party/logscan`.
 It uses ReiWimsy's copy of cJSON (`rei/third_party/cjson`), so it builds from a whole checkout. At run time it needs
 `git` (or FreeBSD's `git-lite`) and the system's CA certificates.
 
+## chatbackup
+
+    make -C chatbackup test      # its tests: a fake Discord and a fake Fluxer on 127.0.0.1
+
+Nothing to build: `chatbackup/chatbackup.py` is the program, run by Python 3 (FreeBSD's `python3` package), with no
+module but the standard library's. Its package gives it `#!/usr/local/bin/python3` in place of `#!/usr/bin/env python3`,
+since cron's `PATH` has no `/usr/local/bin`.
+
 `make clean` in each folder takes its objects and programs out; `CC`, `CFLAGS` and the `*_CFLAGS` and `*_LIBS` of each
 Makefile's head may be given on make's command line.
 
@@ -84,11 +101,12 @@ test, builds the programs from a copy of the checkout with their own tests first
 | `reiwimsy-<VERSION>.pkg` | `/usr/local/libexec/reiwimsy`, `/usr/local/etc/rc.d/reiwimsy`, `/usr/local/etc/reiwimsy.env.sample` | curl, ca_root_nss |
 | `tracer-<VERSION>.pkg` | `/usr/local/libexec/tracer`, `/usr/local/libexec/tracer-mcp`, `/usr/local/etc/rc.d/tracer`, `/usr/local/etc/rc.d/tracer_mcp`, `/usr/local/etc/tracer.env.sample`, `/usr/local/share/tracer/{style.css,site.js,tracer.svg}`, `/usr/local/share/tracer/sws/` (each theme's stylesheet and Wimsy), `/usr/local/share/examples/tracer/nginx.conf` | curl, ca_root_nss, sqlite3, libmicrohttpd |
 | `accordwimsy-<VERSION>.pkg` | `/usr/local/bin/accordwimsy`, `/usr/local/etc/accordwimsy/accordwimsy.env.sample`, `/usr/local/share/examples/accordwimsy/{accordwimsy.cron,accordwimsy.newsyslog}` | curl, git-lite or git, ca_root_nss |
+| `chatbackup-<VERSION>.pkg` | `/usr/local/bin/chatbackup`, `/usr/local/etc/chatbackup/chatbackup.env.sample`, `/usr/local/share/examples/chatbackup/{chatbackup.cron,chatbackup.newsyslog}` | python3, ca_root_nss |
 
 `VERSION`, at the top of the checkout, is every package's version; a dependency is recorded at the version the building
 machine has installed. On install each one's post-install script makes its user, and its env file from the sample
 when there is none (mode 600); AccordWimsy's also makes `/var/db/accordwimsy` (700, its user's) and
-`/var/log/accordwimsy` with its log files. A package changes nothing it did not install: an env file filled in stays,
+`/var/log/accordwimsy` with its log files, and chatbackup's `/var/db/chatbackup` and `/var/log/chatbackup` the same. A package changes nothing it did not install: an env file filled in stays,
 and so do the users when it is deleted. What a package holds: `pkg info -F <file> -l`, its scripts `pkg info -F
 <file> -D`. Each package's files are listed in `dist/freebsd/<name>.plist`, its description in `<name>.desc` and its
 post-install script in `<name>.post-install`.

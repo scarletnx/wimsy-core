@@ -2,6 +2,15 @@
 <!-- Copyright 2026 the ScarletNX contributors -->
 # Security
 
+## Index
+
+* [The secrets, and where each lives](#the-secrets-and-where-each-lives)
+* [How little each token may do](#how-little-each-token-may-do)
+* [What each jail reaches](#what-each-jail-reaches)
+* [Tracer's workers](#tracers-workers)
+* [The site and the MCP server](#the-site-and-the-mcp-server)
+* [What the bots keep of people](#what-the-bots-keep-of-people)
+
 What the services hold that must not leak, where each secret lives and how little each token may do, what the files
 strangers send can reach, and what the bots keep of people. How the jails are made: [Install](./INSTALL.md) and
 [Forge](./FORGE.md).
@@ -15,6 +24,7 @@ None is in this repository; each is made or put in place on the host. `.gitignor
 | ReiWimsy's Discord token, its GitHub token | `discordbots`: `/usr/local/etc/reiwimsy.env` (root's, 600) |
 | Tracer's Discord token, its issues token | `tracer`: `/usr/local/etc/tracer.env` (root's, 600); or, Tracer beside ReiWimsy, `discordbots`: `/usr/local/etc/reiwimsy.env` |
 | AccordWimsy's Forgejo token, its GitHub token | `gitsync`: `/usr/local/etc/accordwimsy/accordwimsy.env` (its user's, 600) |
+| chatbackup's Discord and Fluxer bot tokens | `chatbackup`: `/usr/local/etc/chatbackup/chatbackup.env` (its user's, 600) |
 | Forgejo's `SECRET_KEY`, `INTERNAL_TOKEN`, `JWT_SECRET` | `gitscarlet`: `app.ini`, made in place, never leaving the jail |
 | Each tunnel's connector token | the file `--token-file` names, in `gitedge`, `tracerweb` and `status` |
 | The Cloudflare API token | the file `CLOUDFLARE_TOKEN_FILE` names, on the host |
@@ -34,12 +44,15 @@ environment (`GIT_CONFIG_*`), and `push.sh` gives curl the push token from its h
 | AccordWimsy's `ACCORDWIMSY_FORGEJO_TOKEN` | the forge, its own user | `write:repository`, `write:issue`, `write:organization`, `read:user` |
 | ReiWimsy's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History, Manage Messages (its first round deletes the webhooks' cards) |
 | Tracer's Discord invite | the server | View Channels, Send Messages, Send Messages in Threads, Embed Links, Read Message History; the scope `applications.commands`, for `/tracer` |
+| chatbackup's Discord invite | the server | View Channels, Read Message History, Manage Threads (to list the private threads; it changes none) |
+| chatbackup's Fluxer bot | the community | View Channels, Read Message History |
 
 ReiWimsy's gateway asks for the Message Content intent (it reads a message's text for the numbers it names, and with
 `TRACER_AUTO` hands Tracer the messages with files that do not mention it); Tracer's asks for no privileged intent,
 and the reactions only when it files issues ([Tracer](./TRACER.md#what-it-keeps-of-people)). Tracer's application is no
 Public Bot. A file handed over is read as a mention's is, by a worker ([Tracer's workers](#tracers-workers)), never by
-the bots' process.
+the bots' process. chatbackup's Discord application has the Message Content intent on (without it the history comes
+with no text) and opens no gateway: it only reads, through the REST API, and writes nothing to either platform.
 
 ## What each jail reaches
 
@@ -50,7 +63,8 @@ that the web jail, `tracerweb`, mounts read-only: the jail that
 answers the internet holds no token and cannot change the site. The forge's three jails are isolated: the one that
 holds the GitHub token (`gitsync`) answers no one, the one that answers the internet (`gitedge`) holds no token, and
 Forgejo (`gitscarlet`) reaches nothing but DNS; a guard stops the three at the first process, socket or file it never
-learned ([Forge](./FORGE.md#the-guard)).
+learned ([Forge](./FORGE.md#the-guard)). chatbackup's jail answers no one either, and holds the backup in a dataset of
+the host's mounted into it, whose snapshots, taken by the host, the jail can neither change nor destroy.
 
 ## Tracer's workers
 
@@ -93,4 +107,8 @@ searches in time linear in what it reads; nginx limits its requests by client an
   for one, or, in the channels of `TRACER_AUTO`, a message with a ScarletNX log and no mention, whose reply says that
   deleting the message deletes the report ([Tracer](./TRACER.md#a-log-in-a-help-channel)).
 - AccordWimsy copies what GitHub shows publicly, each issue and comment opening with its GitHub author, day and link.
+- chatbackup keeps everything its bots can read, as each platform gives it: every message with its author, its files,
+  who reacted to it; that is its job. A message edited is kept as last seen and one deleted stays, marked, and the
+  host's snapshots keep each day as it was: a backup forgets nothing by itself. Its folder is its user's alone (700)
+  in its jail, and nothing of it leaves the host.
 - The status page keeps nothing of anyone.

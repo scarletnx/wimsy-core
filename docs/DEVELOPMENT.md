@@ -18,6 +18,7 @@ CI runs. Building: [Build](./BUILD.md); the tests: [Testing](./TESTING.md).
 | `tracer/tests/` | `test_tracer.c` |
 | `accordwimsy/src/` | AccordWimsy: `main.c`, `config.c` (the env file), `sync.c` (a pass), `git.c` (the bare mirrors), `http.c`, `util.c` |
 | `accordwimsy/tests/` | `test_aw.c` |
+| `chatbackup/` | chatbackup: `chatbackup.py`, the program, and `tests/test_chatbackup.py` |
 | `dist/freebsd/` | the packages: `build.sh`, each one's rc script, env sample, plist, description and post-install script, AccordWimsy's cron line and log rotation, Tracer's nginx config, Concord's fixes |
 | `dist/status/`, `dist/forge/` | the [status page](./STATUS.md) and the [forge](./FORGE.md)'s start page |
 | `scripts/` | `install.sh`, `make-titles.py`, `sync-logscan.sh`, `check-docs.py`, and the tests of the first and the last |
@@ -31,7 +32,8 @@ is built for (`REI_NAME`), and the gateway's watch follows each Concord client o
 
 - C99 (`-std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Werror`, `_POSIX_C_SOURCE=200809L`), built by
   BSD make and GNU make alike from Makefiles that list each object; the third-party code builds as its project builds
-  it, with its own warnings.
+  it, with its own warnings. chatbackup, a batch job with no gateway, is Python 3 with its standard library alone, its
+  keys read as `setting("NAME", default)` so that the docs' check finds them.
 - A program's settings are its env file's keys, each with a row in its document; a key it does not know stops it,
   naming the key, so a misspelt one is never a setting quietly not taken.
 - Formatting isn't checked by CI: format the lines a change touches with `git clang-format` (clang-format 23). The
@@ -54,7 +56,7 @@ is built for (`REI_NAME`), and the gateway's watch follows each Concord client o
 
 `.github/workflows/test.yml`, on each pull request and each push to main, on Ubuntu:
 
-- **The bots' tests**: `make -C rei test`, AccordWimsy's and Tracer's with libcurl's, SQLite's, libarchive's and zlib's
+- **The bots' tests**: `make -C rei test`, `make -C chatbackup test`, AccordWimsy's and Tracer's with libcurl's, SQLite's, libarchive's and zlib's
   headers, `sh scripts/test-install.sh`, `python3 scripts/test-check-docs.py` and `python3 scripts/check-docs.py`.
 - **The bots against a fake Discord**: Concord at the commits `build.sh` pins, with its fixes, and its tests
   `CONCORD_TESTS` names; `reiwimsy` and `tracer` built with it; `rei/tests/test_gateway.sh` for ReiWimsy, its
