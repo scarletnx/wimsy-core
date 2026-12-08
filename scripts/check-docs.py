@@ -50,7 +50,7 @@ PROGRAMS = (
     (
         'docs/FLUXCORD.md',
         ('dist/fluxcord/config.js',),
-        ('dist/fluxcord/fluxcord.rc',),
+        ('dist/fluxcord/fluxcord.rc', 'dist/fluxcord/fluxcord-link.rc'),
         'dist/fluxcord/fluxcord.env.sample',
     ),
 )

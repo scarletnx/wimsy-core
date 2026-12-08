@@ -112,6 +112,9 @@ searches in time linear in what it reads; nginx limits its requests by client an
   for one, or, in the channels of `TRACER_AUTO`, a message with a ScarletNX log and no mention, whose reply says that
   deleting the message deletes the report ([Tracer](./TRACER.md#a-log-in-a-help-channel)).
 - AccordWimsy copies what GitHub shows publicly, each issue and comment opening with its GitHub author, day and link.
+- The account links ([Fluxcord](./FLUXCORD.md#mentions-and-linked-accounts)) keep, for each person who linked, their
+  Discord and Fluxer account ids and when, in `/var/db/fluxcord/links.json` (600) in Fluxcord's jail, until they unlink;
+  a code lives 10 minutes in the service's memory and is never logged.
 - Fluxcord keeps which message here is which there with its author's id, for edits, deletions and replies, and what
   people set for themselves (opting out of the bridge), and no message's text (`/var/db/fluxcord/fluxcord.db`).
 - chatbackup keeps everything its bots can read, as each platform gives it: every message with its author, its files,

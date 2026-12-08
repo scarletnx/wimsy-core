@@ -11,6 +11,7 @@
   * [Its Fluxer bot](#its-fluxer-bot)
 * [Bridging the channels](#bridging-the-channels)
 * [The structure, the same on Fluxer](#the-structure-the-same-on-fluxer)
+* [Mentions and linked accounts](#mentions-and-linked-accounts)
 * [Settings](#settings)
 * [The service](#the-service)
 * [A newer Fluxcord](#a-newer-fluxcord)
@@ -71,8 +72,9 @@ bootstrapper, gets pkg too.
 
 Then the env file's tokens and ids ([Settings](#settings)), and:
 
-    sysrc -j fluxcord fluxcord_enable=YES
+    sysrc -j fluxcord fluxcord_enable=YES fluxcord_link_enable=YES
     service -j fluxcord fluxcord start
+    service -j fluxcord fluxcord_link start
 
 Its log is syslog's, tag `fluxcord`, in the jail's `/var/log/messages`.
 
@@ -127,6 +129,41 @@ private, as the everyone role's deny is always carried; one only roles left out 
 Fluxer's administrators. Fluxer's own bits (`VIEW_CHANNEL_MEMBERS`, `UPDATE_RTC_REGION`, `MODERATE_STAGE`) are kept as
 Fluxer has them.
 
+## Mentions and linked accounts
+
+Fluxcord carries a mention of someone to the other side by name: it becomes `@name` there, which pings the member of
+that name, if any; a reply to a message the bridge brought pings its author on the other side. An account a person
+linked goes by the link instead, whatever its name: `patches/0001-mentions-follow-linked-accounts.patch` makes
+Fluxcord's mention parser look up `links.json` in its data folder first, and fall back to the name.
+
+A person links their two accounts with the bot (AccordWimsy here), by direct message:
+
+1. On one side, send the bot `link` (or `aw!link` in any channel).
+2. The bot answers there, by direct message, with a code of 8 letters and digits, good for 10 minutes.
+3. On the other side, send the bot that code by direct message, from your account there.
+
+The bot answers `Linked:` with both accounts' names. Only the person who holds both accounts can link them: the code
+comes by direct message to the account that asked, and counts only when the other side's account sends it back. A code
+works once; a new `link` takes the place of the account's earlier code; a code sent back on its own side is refused and
+stays good; 5 wrong codes in 10 minutes refuse the next unread. Linking an account linked before replaces its old
+link. `unlink` takes the link away, `whois` says what you are linked to, and in a channel `aw!whois @someone` says it
+for them; `help` lists them. The codes waiting for their answer live in memory only.
+
+These are answered by `dist/fluxcord/link/service.mjs`, installed in Fluxcord's folder (`wimsy/`) and run as the
+service `fluxcord_link` (`dist/fluxcord/fluxcord-link.rc`): the same bots, on a gateway session of their own, which answer only those words in a direct
+message and `aw!` in a channel. Its log lines (`fluxcord-link:` in syslog) say each code asked for, each link made or
+replaced with both ids, each unlink, and each code refused with why; never a code.
+
+| Variable | Default | What it is |
+|---|---|---|
+| `fluxcord_link_enable` | `NO` | `YES` starts it with the jail |
+| `fluxcord_link_dir` | `/usr/local/fluxcord` | Fluxcord's folder, where it is installed |
+| `fluxcord_link_env_file` | `/usr/local/etc/fluxcord.env` | Fluxcord's env file, for the tokens |
+| `fluxcord_link_data` | `/var/db/fluxcord` | the folder of `links.json`, which Fluxcord reads too |
+
+    sysrc -j fluxcord fluxcord_link_enable=YES
+    service -j fluxcord fluxcord_link start
+
 ## Settings
 
 A line each of `/usr/local/etc/fluxcord.env` (its user's, 600; `dist/fluxcord/fluxcord.env.sample`), which
@@ -163,8 +200,22 @@ from starting.
 
 ## A newer Fluxcord
 
-Its commits are read before they run here: `git log -p` from `FLUXCORD_COMMIT` to the new one (what it sends where,
-what it listens on, its new dependencies in `pnpm-lock.yaml` and the build scripts `pnpm-workspace.yaml` allows), then
-`FLUXCORD_COMMIT` moved to it, and `install.sh` run again. Its tests: `sh dist/fluxcord/test-install.sh` (install.sh
-against a fake jail and a local repository), `node dist/fluxcord/test-config.mjs` and `python3
-dist/fluxcord/test-mirror-guild.py` ([Testing](./TESTING.md#fluxcord)).
+Once a month, as root on the host, from a checkout of main:
+
+    sh dist/fluxcord/update.sh                       # what changed since the pin, and whether our patches apply
+    sh dist/fluxcord/update.sh --install fluxcord    # then install it and move the pin
+
+`dist/fluxcord/update.sh [--install JAIL] [COMMIT]` clones Fluxcord, lists its commits from `FLUXCORD_COMMIT` to
+`COMMIT` (the newest of its main when none is given) with their size, and checks that each of `patches/` applies.
+Those commits are read before they run here: what they send where, what they listen on, the dependencies they add to
+`pnpm-lock.yaml` and the build scripts `pnpm-workspace.yaml` allows. A patch that does not apply stops it, naming the
+patch and the hunk git refuses: the current version stays, pinned and installed, until the patch is made again for the
+new code. `--install` runs `install.sh` pinned to `COMMIT`, which applies the patches, builds, and runs our tests on the
+new tree in the jail before it takes the place of the one installed (kept aside as `/usr/local/fluxcord.<its commit>`);
+a failure there keeps the version installed. Only when the install ends well does it move `FLUXCORD_COMMIT` in
+`install.sh`, for a pull request of this repository.
+
+Its tests ([Testing](./TESTING.md#fluxcord)): `sh dist/fluxcord/test-install.sh` and `sh dist/fluxcord/test-update.sh`
+(a fake jail and a local repository), `node dist/fluxcord/test-config.mjs`, `node dist/fluxcord/link/test-links.mjs`,
+`node dist/fluxcord/test-patches.mjs SRC` (our patches in Fluxcord's own mention parser) and `python3
+dist/fluxcord/test-mirror-guild.py`.

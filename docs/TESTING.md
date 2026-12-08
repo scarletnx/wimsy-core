@@ -20,7 +20,8 @@ What CI runs on each pull request and each push to main (`.github/workflows/test
 Discord:
 
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
-        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs &&
+        sh dist/fluxcord/test-install.sh && sh dist/fluxcord/test-update.sh && node dist/fluxcord/test-config.mjs &&
+        node dist/fluxcord/link/test-links.mjs &&
         python3 dist/fluxcord/test-mirror-guild.py && sh dist/freebsd/check-plists.sh &&
         python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
@@ -197,12 +198,27 @@ connections the server closed; the lock; `status`; the env file's refusals and d
 repository whose commit a copy of it pins: a jail not running refused; a first install (the commit's files and its
 id, `config.js`, the rc script, the env file from its sample at 600 and the user its owner, the packages, pnpm at its
 pin and the lockfile alone against node's headers, no service started); an upgrade (the one before kept beside it, the
-env file filled in kept, a running service restarted); a pnpm that fails leaving the installed one in place and its
+env file filled in kept, a running service restarted, the links service not running left so); a patch applied to what
+is installed, one that does not apply stopping it, named, with nothing installed; our tests run on the new tree before
+it takes the place; a pnpm that fails leaving the installed one in place and its
 attempt, which the next install refuses to start over; and a commit the repository lacks installing nothing.
 
 `dist/fluxcord/test-config.mjs` loads `config.js` with env files made for it: every value and the ports off, the data
 folder from the service, a needed key empty, a key it does not know, an id that is not digits and a line with no `=`,
 each stopping it, named, with no token in what it says.
+
+`dist/fluxcord/test-update.sh` runs `update.sh` against a fake jail and a local Fluxcord of three commits: a look at
+a newer commit (its commits, the patch applying, nothing changed), a commit the patch does not fit (refused, the patch
+and its hunk named; not installed), one installed (patched, and only then the pin moved), the pinned one again, an
+install that fails keeping the pin, and main's newest by default.
+
+`dist/fluxcord/link/test-links.mjs`: a code given on one side and sent back on the other, one expired, wrong (and too
+many wrong), reused and sent back on its own side, a new code replacing the earlier one; links kept in a 600 file,
+replaced and taken away, a file of another version refused; the lookup the patched parser makes, following the file,
+and a broken file meaning names, said. `dist/fluxcord/test-patches.mjs SRC` runs Fluxcord's own mention parser, patched,
+with stand-ins for its libraries: a Discord message's and a Fluxer message's mentions of a linked account become the
+other side's account, an unlinked one keeps its name. CI runs it on Fluxcord at the pin, `install.sh` in the jail on the
+tree it is about to install.
 
 `dist/fluxcord/test-mirror-guild.py` plans a server and a community given as data and applies the plan to a fake
 Fluxer: roles made or edited by name, a managed role left out and said, the everyone role keeping Fluxer's own bits,

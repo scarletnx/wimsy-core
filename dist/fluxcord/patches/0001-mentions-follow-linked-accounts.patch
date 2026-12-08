@@ -1,0 +1,31 @@
+Mentions follow linked accounts (docs/FLUXCORD.md): a mention of an account linked to one on the other side becomes
+that account's mention there, from links.json through wimsy/links.mjs; any other keeps Fluxcord's name path.
+
+--- a/utils/MessageContentParser.js
++++ b/utils/MessageContentParser.js
+@@ -2,6 +2,7 @@
+ import { ButtonStyle, ComponentType, Message, MessageMentions } from "discord.js";
+ import { BridgeEndpoint } from "../db/index.js";
+ import { Op } from "sequelize";
++import { linkedMention } from "../wimsy/links.mjs";
+ 
+ const FLUXER_GUILD_CACHE_TTL = 60_000;
+ const fluxerGuildCache = new Map();
+@@ -91,7 +92,7 @@
+     }
+ 
+     message.mentions.users.forEach(v => {
+-      res = res.replaceAll(`<@${v.id}>`, `@${v.tag}`);
++      res = res.replaceAll(`<@${v.id}>`, linkedMention("discord", v.id, targetPlatform) ?? `@${v.tag}`);
+     });
+ 
+     const whitelist = [];
+@@ -117,7 +118,7 @@
+     res = await parseRolesAndChannels(res, message.guildId ?? "", message.client, otherSideGuild, message, targetPlatform);
+ 
+     message.mentions.forEach(v => {
+-      res = res.replaceAll(`<@${v.id}>`, `@${v.username}#${v.discriminator}`);
++      res = res.replaceAll(`<@${v.id}>`, linkedMention("fluxer", v.id, targetPlatform) ?? `@${v.username}#${v.discriminator}`);
+     });
+   }
+ 
