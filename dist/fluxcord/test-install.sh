@@ -53,8 +53,7 @@ copy() {
 	mkdir -p "$t/dist/link" "$t/dist/patches"
 	cp "$here/config.js" "$here/fluxcord.rc" "$here/fluxcord-link.rc" "$here/fluxcord.env.sample" "$here/test-patches.mjs" \
 		"$t/dist/"
-	cp "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/test-links.mjs" \
-		"$here/link/test-commands.mjs" "$t/dist/link/"
+	cp "$here"/link/*.mjs "$t/dist/link/"
 	sed -e "s|^FLUXCORD_URL=.*|FLUXCORD_URL=$t/fluxcord|" -e "s|^FLUXCORD_COMMIT=.*|FLUXCORD_COMMIT=$1|" \
 		"$here/install.sh" > "$t/dist/install.sh"
 	shift
@@ -83,8 +82,10 @@ check "a first install ends well" '[ $status = 0 ] && grep -q "bridge: Fluxcord 
 check "its files, the pin and config.js" '[ -f "$r/usr/local/fluxcord/index.js" ] && [ "$(cat "$r/usr/local/fluxcord/.commit")" = "$pin" ] && cmp -s "$r/usr/local/fluxcord/config.js" "$here/config.js"'
 check "no .new left" '[ ! -e "$r/usr/local/fluxcord.new" ]'
 check "both rc scripts" '[ -x "$r/usr/local/etc/rc.d/fluxcord" ] && [ -x "$r/usr/local/etc/rc.d/fluxcord_link" ]'
-check "the account links beside it" '[ -f "$r/usr/local/fluxcord/wimsy/links.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/service.mjs" ]'
-check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-patches.mjs ." "$t/log"'
+check "the account links beside it" '[ -f "$r/usr/local/fluxcord/wimsy/links.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/service.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/bridged.mjs" ]'
+check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-patches.mjs ." "$t/log"'
+check "the lookup's secret made, 64 hex digits, 600, the user its owner" 'grep -Eqx "[0-9a-f]{64}" "$r/usr/local/etc/fluxcord-link.secret" && [ "$(stat -c %a "$r/usr/local/etc/fluxcord-link.secret" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord-link.secret")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord-link.secret" "$t/log"'
+secret=$(cat "$r/usr/local/etc/fluxcord-link.secret")
 check "the env file from the sample, 600, the user its owner" '[ "$(stat -c %a "$r/usr/local/etc/fluxcord.env" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord.env")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord.env" "$t/log"'
 check "node, npm, python3, gmake, ffmpeg, pkg bootstrapped unasked" 'grep -q "bridge: env ASSUME_ALWAYS_YES=yes pkg install -y node24 npm-node24 python3 gmake ffmpeg" "$t/log"'
 check "pnpm at its pin, then the lockfile alone, against node's and libuv's headers" 'grep -q "bridge: npm install -g pnpm@12.24.0" "$t/log" && grep -q "bridge: env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include CXXFLAGS=-I/usr/local/include sh -c cd /usr/local/fluxcord.new && pnpm install --prod --frozen-lockfile" "$t/log"'
@@ -100,6 +101,7 @@ check "the env file filled in stays" '[ "$(cat "$r/usr/local/etc/fluxcord.env")"
 check "the running service restarted" 'grep -q "bridge: service fluxcord restart" "$t/log"'
 check "the links service, not running, left so" '! grep -q "service fluxcord_link restart" "$t/log"'
 check "the user not made twice" '! grep -q "pw useradd" "$t/log"'
+check "the lookup's secret stays as it was made" '[ "$(cat "$r/usr/local/etc/fluxcord-link.secret")" = "$secret" ] && ! grep -q "fluxcord-link.secret" "$t/log"'
 
 run bridge
 check "a third keeps both before, the second by its time" '[ $status = 0 ] && ls -d "$r/usr/local/fluxcord.$pin".* > /dev/null 2>&1'

@@ -6,7 +6,9 @@
 # The bridge's account links (docs/FLUXCORD.md): link, unlink and whois, answered by Fluxcord's bots on a session of
 # their own, run by daemon(8) as the fluxcord user from Fluxcord's folder and started again 30 s after it stops, its
 # output in syslog. It reads the tokens from Fluxcord's env file through its config.js, and keeps the links in
-# links.json in Fluxcord's data folder, which Fluxcord's patched mention parser reads.
+# links.json in Fluxcord's data folder, which Fluxcord's patched mention parser reads. With fluxcord_link_listen set it
+# also answers who wrote a message the bridge posted on Discord, to requests signed with the secret in
+# fluxcord_link_secret (owned by fluxcord, mode 600).
 
 . /etc/rc.subr
 
@@ -18,6 +20,8 @@ load_rc_config $name
 : ${fluxcord_link_dir:=/usr/local/fluxcord}
 : ${fluxcord_link_env_file:=/usr/local/etc/fluxcord.env}
 : ${fluxcord_link_data:=/var/db/fluxcord}
+: ${fluxcord_link_listen:=}
+: ${fluxcord_link_secret:=/usr/local/etc/fluxcord-link.secret}
 
 pidfile=/var/run/${name}.pid
 command=/usr/sbin/daemon
@@ -29,6 +33,9 @@ fluxcord_link_precmd()
 {
 	install -d -o fluxcord -g fluxcord -m 700 "${fluxcord_link_data}"
 	export FLUXCORD_ENV_FILE="${fluxcord_link_env_file}" FLUXCORD_DATA_DIR="${fluxcord_link_data}"
+	if [ -n "${fluxcord_link_listen}" ]; then
+		export FLUXCORD_LINK_LISTEN="${fluxcord_link_listen}" FLUXCORD_LINK_SECRET_FILE="${fluxcord_link_secret}"
+	fi
 }
 
 run_rc_command "$@"

@@ -13,7 +13,7 @@
 # resolved again), their native modules built in the jail against node's and libuv's headers, then our tests run there
 # on the result. Only then does it take /usr/local/fluxcord's place, the one there before moved to
 # /usr/local/fluxcord.<its commit>. The user fluxcord, the rc scripts, and the env file from its sample when there is
-# none (the user's, 600). A running service is restarted on the new one; a service is never turned on here: its env
+# none (the user's, 600), and the bridged-message lookup's secret (600) when there is none. A running service is restarted on the new one; a service is never turned on here: its env
 # file is filled in first.
 set -eu
 
@@ -68,8 +68,9 @@ tar -c -f - -C "$work/src" --exclude ./.git . | tar -x -f - -C "$new"
 echo "$FLUXCORD_COMMIT" > "$new/.commit"
 install -m 644 "$here/config.js" "$new/config.js"
 install -d "$new/wimsy"
-install -m 644 "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/test-links.mjs" \
-	"$here/link/test-commands.mjs" "$here/test-patches.mjs" "$new/wimsy/"
+install -m 644 "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/bridged.mjs" \
+	"$here/link/test-links.mjs" "$here/link/test-commands.mjs" "$here/link/test-bridged.mjs" "$here/test-patches.mjs" \
+	"$new/wimsy/"
 jexec "$jail" npm install -g "pnpm@$PNPM_VERSION"
 # FreeBSD's node is built on the system's libuv, whose uv.h is in /usr/local/include, not among node's headers
 if ! jexec "$jail" env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include CXXFLAGS=-I/usr/local/include sh -c \
@@ -78,7 +79,7 @@ if ! jexec "$jail" env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include
 	exit 1
 fi
 if ! jexec "$jail" sh -c \
-	'cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-patches.mjs .'; then
+	'cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-patches.mjs .'; then
 	echo "our tests failed on the new Fluxcord in $jail: /usr/local/fluxcord is as it was, /usr/local/fluxcord.new holds it" >&2
 	exit 1
 fi
@@ -101,6 +102,11 @@ if [ ! -e "$root/usr/local/etc/fluxcord.env" ]; then
 	install -m 600 "$here/fluxcord.env.sample" "$root/usr/local/etc/fluxcord.env"
 	jexec "$jail" chown fluxcord:fluxcord /usr/local/etc/fluxcord.env
 	echo "$jail: fill in /usr/local/etc/fluxcord.env, then sysrc fluxcord_enable=YES and service fluxcord start"
+fi
+# the secret the bridged-message lookup signs with (docs/FLUXCORD.md, "Who wrote a bridged message"), made once
+if [ ! -e "$root/usr/local/etc/fluxcord-link.secret" ]; then
+	(umask 077 && openssl rand -hex 32 > "$root/usr/local/etc/fluxcord-link.secret")
+	jexec "$jail" chown fluxcord:fluxcord /usr/local/etc/fluxcord-link.secret
 fi
 for service in fluxcord fluxcord_link; do
 	if jexec "$jail" service "$service" status > /dev/null 2>&1; then
