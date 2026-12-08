@@ -23,6 +23,7 @@ jobs:
       - run: make -C chatbackup test
       - run: sh dist/fluxcord/test-install.sh
       - run: node dist/fluxcord/test-config.mjs
+      - run: sh dist/freebsd/check-plists.sh
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev libssl-dev libsqlite3-dev libarchive-dev zlib1g-dev
       - run: make -C accordwimsy test
       - run: make -C tracer test

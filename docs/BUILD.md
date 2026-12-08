@@ -109,7 +109,8 @@ when there is none (mode 600); AccordWimsy's also makes `/var/db/accordwimsy` (7
 `/var/log/accordwimsy` with its log files, and chatbackup's `/var/db/chatbackup` and `/var/log/chatbackup` the same. A package changes nothing it did not install: an env file filled in stays,
 and so do the users when it is deleted. What a package holds: `pkg info -F <file> -l`, its scripts `pkg info -F
 <file> -D`. Each package's files are listed in `dist/freebsd/<name>.plist`, its description in `<name>.desc` and its
-post-install script in `<name>.post-install`.
+post-install script in `<name>.post-install`; `sh dist/freebsd/check-plists.sh`, which `build.sh` and CI run, holds
+each folder a plist makes to mode 755.
 
 A FreeBSD port of AccordWimsy, `devel/accordwimsy`, builds from a commit of this repository in noirjail.sh's ports
 overlay, for a poudriere repository: what an isolated jail installs from.

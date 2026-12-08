@@ -20,7 +20,8 @@ What CI runs on each pull request and each push to main (`.github/workflows/test
 Discord:
 
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
-        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs && python3 scripts/test-mutants.py &&
+        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs && sh dist/freebsd/check-plists.sh &&
+        python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
         sh scripts/test-check-theme.sh && sh scripts/check-theme.sh
 
