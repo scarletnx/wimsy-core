@@ -191,9 +191,9 @@ await check("the secret's file is refused unless only its owner reads it, and to
 });
 
 await check("the listen address is host:port or a port", () => {
-  assert.deepEqual(listenOn("192.168.28.1:8766"), { host: "192.168.28.1", port: 8766 });
+  assert.deepEqual(listenOn("203.0.113.7:8766"), { host: "203.0.113.7", port: 8766 });
   assert.deepEqual(listenOn("8766"), { host: undefined, port: 8766 });
-  assert.throws(() => listenOn("192.168.28.1:http"), { message: 'FLUXCORD_LINK_LISTEN is "192.168.28.1:http": not host:port nor a port from 1 to 65535' });
+  assert.throws(() => listenOn("203.0.113.7:http"), { message: 'FLUXCORD_LINK_LISTEN is "203.0.113.7:http": not host:port nor a port from 1 to 65535' });
 });
 
 if (failed) {
