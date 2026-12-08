@@ -20,7 +20,7 @@ CI runs. Building: [Build](./BUILD.md); the tests: [Testing](./TESTING.md).
 | `accordwimsy/tests/` | `test_aw.c` |
 | `chatbackup/` | chatbackup: `chatbackup.py`, the program, and `tests/test_chatbackup.py` |
 | `dist/freebsd/` | the packages: `build.sh`, each one's rc script, env sample, plist, description and post-install script, AccordWimsy's cron line and log rotation, Tracer's nginx config, Concord's fixes |
-| `dist/fluxcord/` | what runs [Fluxcord](./FLUXCORD.md) in a jail: `install.sh` (its pin), `config.js`, `fluxcord.rc`, the env sample, and their tests |
+| `dist/fluxcord/` | what runs [Fluxcord](./FLUXCORD.md) in a jail: `install.sh` (its pin), `config.js`, `fluxcord.rc`, the env sample, `mirror-guild.py` (the server's structure on Fluxer), and their tests |
 | `dist/status/`, `dist/forge/` | the [status page](./STATUS.md) and the [forge](./FORGE.md)'s start page |
 | `scripts/` | `install.sh`, `make-titles.py`, `sync-logscan.sh`, `check-docs.py`, and the tests of the first and the last |
 

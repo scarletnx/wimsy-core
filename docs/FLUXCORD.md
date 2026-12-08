@@ -10,6 +10,7 @@
   * [Its Discord application](#its-discord-application)
   * [Its Fluxer bot](#its-fluxer-bot)
 * [Bridging the channels](#bridging-the-channels)
+* [The structure, the same on Fluxer](#the-structure-the-same-on-fluxer)
 * [Settings](#settings)
 * [The service](#the-service)
 * [A newer Fluxcord](#a-newer-fluxcord)
@@ -101,6 +102,31 @@ namesake there (the same name, else one whose name ends with it; voice with voic
 channel, `fc!bridge list` lists what is bridged, `fc!bridge remove` unbridges a channel. A direction after the command
 (`d2f`, `f2d`) bridges one way only; both ways is the default.
 
+## The structure, the same on Fluxer
+
+The bridge links channels of the same name, so the Fluxer community carries the Discord server's structure:
+`dist/fluxcord/mirror-guild.py` reads the server's roles and channels with the Discord bot's token and makes the
+community the same with the Fluxer bot's: the roles (name, colour, order, hoist, mentionable, permissions), the
+categories and channels (name, type, order, category, topic, NSFW, slowmode, bitrate, user limit, thread defaults) and
+each channel's overwrites, role to role. Discord is only read. In the jail, as root, its tokens from the env file:
+
+    jexec fluxcord python3 - plan --env /usr/local/etc/fluxcord.env --discord-guild <ID> --fluxer-guild <ID> \
+        --state /var/db/fluxcord/mirror-state.json < dist/fluxcord/mirror-guild.py
+
+`plan` prints each change; `apply` makes them, creating before it deletes, and keeps which Discord id is which Fluxer id
+in the state file, so a channel renamed on Discord is renamed on Fluxer at the next sync. `--delete` also deletes what
+matches nothing on Discord (never `@everyone` nor the bot's own roles), `--fresh` matches nothing by its name, so what
+was made by hand is made again, and `snapshot --out FILE` writes the community's roles, channels and messages as JSON
+before an apply that deletes. The bot needs Administrator on Fluxer, its role above every role it makes: a role or an
+overwrite that grants a bit the bot lacks fails, and a role above the bot's can be neither edited nor deleted.
+
+What it cannot carry is said and left out, never opened: a role a Discord bot or integration manages, an overwrite for
+one member (the members differ), a permission bit Fluxer has not (`USE_APPLICATION_COMMANDS`, `SEND_POLLS`, the
+soundboard's and activities' and others), a channel type Fluxer lacks, a bitrate past 384000. A private channel stays
+private, as the everyone role's deny is always carried; one only roles left out could see stays closed to all but
+Fluxer's administrators. Fluxer's own bits (`VIEW_CHANNEL_MEMBERS`, `UPDATE_RTC_REGION`, `MODERATE_STAGE`) are kept as
+Fluxer has them.
+
 ## Settings
 
 A line each of `/usr/local/etc/fluxcord.env` (its user's, 600; `dist/fluxcord/fluxcord.env.sample`), which
@@ -140,4 +166,5 @@ from starting.
 Its commits are read before they run here: `git log -p` from `FLUXCORD_COMMIT` to the new one (what it sends where,
 what it listens on, its new dependencies in `pnpm-lock.yaml` and the build scripts `pnpm-workspace.yaml` allows), then
 `FLUXCORD_COMMIT` moved to it, and `install.sh` run again. Its tests: `sh dist/fluxcord/test-install.sh` (install.sh
-against a fake jail and a local repository) and `node dist/fluxcord/test-config.mjs` ([Testing](./TESTING.md#fluxcord)).
+against a fake jail and a local repository), `node dist/fluxcord/test-config.mjs` and `python3
+dist/fluxcord/test-mirror-guild.py` ([Testing](./TESTING.md#fluxcord)).
