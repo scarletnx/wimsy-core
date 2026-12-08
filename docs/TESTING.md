@@ -221,7 +221,8 @@ and one line in the channel, direct messages closed said there with no code, the
 bot's own answer starting nothing, a code coming back on the other side linking the two, and whois, unlink and help.
 `dist/fluxcord/test-patches.mjs SRC` runs Fluxcord's own mention parser, patched,
 with stand-ins for its libraries: a Discord message's and a Fluxer message's mentions of a linked account become the
-other side's account, an unlinked one keeps its name. CI runs it on Fluxcord at the pin, `install.sh` in the jail on the
+other side's account, an unlinked one keeps its name; and its renderIdentity: a copy's name carries the account's tag
+(a borrowed display name shows whose account wrote it), cut before the tag within 80 characters. CI runs it on Fluxcord at the pin, `install.sh` in the jail on the
 tree it is about to install.
 
 `dist/fluxcord/test-mirror-guild.py` plans a server and a community given as data and applies the plan to a fake

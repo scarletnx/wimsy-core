@@ -20,11 +20,48 @@ if (!process.argv[2] || !fs.existsSync(path.join(src, "utils/MessageContentParse
   process.exit(2);
 }
 const stubs = {
-  "discord.js": "export class MessageMentions {} export class Message {} export const ButtonStyle = {}; export const ComponentType = {};",
+  "discord.js":
+    "export class MessageMentions {} export class Message {} export const ButtonStyle = {}; export const ComponentType = {};" +
+    " export const MessageType = {}; export const MessageFlags = {};",
   "@fluxerjs/core": "export class Client {}",
   sequelize: "export const Op = {};",
   "../db/index.js": "export const BridgeEndpoint = { findAll: async () => [], findOne: async () => null };",
 };
+// render.js's own imports, for the name a copy shows: each named export a stand-in, NameIndicator's prefix kept as
+// Fluxcord makes it (one name indicator, "[F] "/"[D] "), so the 80-character cut is the real one
+const renderStubs = {
+  "./emojiCfg.js": ["replyLineForPlatform", "loadingEmojiFor"],
+  "./replies.js": ["renderReplyLine", "findReplyCopy"],
+  "../MessageContentParser.js": ["parseMentions"],
+  "../SanitizePings.js": ["sanitizePings"],
+  "../MentionResolver.js": ["resolveMentions"],
+  "../EmojiStickerParser.js": [
+    "parseDiscordEmojiToFluxer",
+    "parseFluxerEmojiToDiscord",
+    "parseFluxerEmojiToFluxer",
+    "traverseMessageLinks",
+  ],
+  "../EmbedConverter.js": ["discordEmbedToFluxer", "fluxerEmbedToDiscord", "isPlatformPreviewEmbed"],
+  "../CdnLinkRefresher.js": ["refreshDiscordCdnLinks"],
+  "../StickerProcessor.js": ["processSticker", "processLottieSticker"],
+  "../CloudUpload.js": ["cloudUploadAttachments"],
+  "../CheckManageServerPerms.js": ["checkEmbedPerms", "checkPingPerms"],
+  "../BridgeToggle.js": ["isBridgeToggleEnabled"],
+  "../GetFluxerUrls.js": ["getFluxerMediaBaseUrl"],
+  "../FluxerClients.js": ["resolveFluxerClient"],
+  "../SpoilerAttachments.js": ["isDiscordSpoilerAttachment", "toDiscordSpoilerFilename", "SPOILER_ATTACHMENT_FLAG"],
+  "./download.js": ["downloadFluxerAttachment"],
+  "../Logger.js": ["log"],
+};
+for (const [file, names] of Object.entries(renderStubs)) {
+  stubs[file] = names.map((n) => `export const ${n} = async () => undefined;`).join(" ");
+}
+stubs["../ConfigHandler.js"] =
+  "export const getFluxerInstanceConfig = async () => undefined; export default { FluxerCDNBaseURL: 'https://cdn.test' };";
+stubs["../NameIndicator.js"] =
+  "export const resolveNameIndicator = async () => ({ discord: '[D]', fluxer: '[F]' });" +
+  " export function indicatorPrefix(p, i) { return i ? i[p] + ' ' : ''; }" +
+  " export function withIndicator(n, p, i) { const x = indicatorPrefix(p, i); return x ? x + n.slice(0, 80 - x.length) : n; }";
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier in stubs) {
@@ -71,4 +108,28 @@ const fromFluxer = await parseMentions(
 );
 assert.equal(fromFluxer, "<@111> @phee#0002", "a Fluxer message's mentions on Discord");
 console.log("ok   a linked Fluxer account's mention is its Discord account's; an unlinked one keeps its name");
+
+// A copy's name: the display name, with the account's own tag beside it (patches/0002), so a name another account
+// took shows whose account wrote it; on Discord a username alone (discriminator "0") is the tag
+const { renderIdentity } = await import(pathToFileURL(path.join(src, "utils/pipeline/render.js")).href);
+const F = { discord: "[D]", fluxer: "[F]" };
+const fluxerCopy = (display, username, discriminator) => ({
+  platform: "fluxer",
+  author: { id: "77", username, globalName: display },
+  raw: { author: { username, discriminator }, guild: { id: "5", fetchMember: async () => ({ displayName: display }) } },
+});
+const discordCopy = (display, username) => ({
+  platform: "discord",
+  author: { id: "66", username, globalName: display },
+  raw: { author: { username, discriminator: "0", tag: username }, guild: { members: { fetch: async () => ({ displayName: display }) } } },
+});
+assert.equal((await renderIdentity(fluxerCopy("DraVee", "robert", "1234"), F)).username, "[F] DraVee (@robert#1234)");
+console.log("ok   a Fluxer copy under a name another account took shows the account's own tag beside it");
+assert.equal((await renderIdentity(discordCopy("Liz", "xmatyo5"), F)).username, "[D] Liz (@xmatyo5)");
+assert.equal((await renderIdentity(discordCopy("fuddles", "fuddles"), F)).username, "[D] fuddles");
+console.log("ok   a Discord copy shows its username beside a display name, and the username alone when they are one");
+const long = (await renderIdentity(fluxerCopy("x".repeat(120), "someone", "0042"), F)).username;
+assert.ok(long.endsWith(" (@someone#0042)") && long.length <= 80, `a long name is cut before the tag: ${long}`);
+assert.equal((await renderIdentity(fluxerCopy("DraVee", "robert", "1234"), null)).username, "DraVee (@robert#1234)");
+console.log("ok   a long name is cut and the tag kept within 80 characters; with no indicator the tag still shows");
 fs.rmSync(dir, { recursive: true, force: true });

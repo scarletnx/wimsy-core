@@ -1,0 +1,40 @@
+A copy shows its author's account tag beside the display name (docs/FLUXCORD.md): a display name anyone may take on
+either side, so one borrowed is shown with the account it belongs to.
+
+--- a/utils/pipeline/render.js
++++ b/utils/pipeline/render.js
+@@ -54,6 +54,16 @@
+   return a.tag ?? `${a.username}${a.discriminator && a.discriminator !== "0000" ? `#${a.discriminator}` : ""}`;
+ }
+ 
++// The name a copy shows is its author's display name, which anyone may take on either side; the account's own tag
++// (username, and #discriminator where there is one) beside it is not, so a borrowed name shows whose it is
++// (wimsy-core, docs/FLUXCORD.md). Discord's webhook names hold 80 characters: the name is cut, never the tag.
++function nameWithTag(name, umsg) {
++  const tag = sourceAuthorTag(umsg);
++  if (!name || name.toLowerCase() === tag.toLowerCase()) return tag;
++  const tail = ` (@${tag})`;
++  return name.slice(0, Math.max(1, 60 - tail.length)) + tail;
++}
++
+ function attachmentUrl(attachment) {
+   return attachment.proxyURL ?? attachment.proxyUrl ?? attachment.url ?? "";
+ }
+@@ -75,7 +85,7 @@
+     member = undefined;
+   }
+   if (umsg.platform === "fluxer") {
+-    const username = withIndicator(member?.displayName ?? memberName, "fluxer", nameIndicator);
++    const username = withIndicator(nameWithTag(member?.displayName ?? memberName, umsg), "fluxer", nameIndicator);
+     const mediaBase = (await getFluxerMediaBaseUrl(umsg.instanceId).catch(() => undefined)) ?? Config.FluxerCDNBaseURL;
+     const avatar = member?.avatar ?? umsg.raw?.author?.avatar;
+     let avatarURL;
+@@ -89,7 +99,7 @@
+     }
+     return { username, avatarURL };
+   }
+-  const username = withIndicator(member?.displayName ?? memberName ?? "Fluxcord", "discord", nameIndicator);
++  const username = withIndicator(nameWithTag(member?.displayName ?? memberName ?? "Fluxcord", umsg), "discord", nameIndicator);
+   return { username, avatarURL: member?.avatarURL?.() ?? umsg.raw?.author?.avatarURL?.() ?? undefined };
+ }
+ 

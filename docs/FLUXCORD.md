@@ -25,7 +25,8 @@ both is kept apart, by [chatbackup](./CHATBACKUP.md).
 ## What it bridges
 
 Every channel bridged, each way: a message is posted on the other side through a webhook, with its sender's name and
-avatar; its files, edits and deletion (one at a time or many at once) follow it, and so do its reactions, its pin,
+avatar, the name followed by the account's own tag (`DraVee (@robert#1234)`, `patches/0002`: a display name anyone may
+take, the tag only its account has); its files, edits and deletion (one at a time or many at once) follow it, and so do its reactions, its pin,
 its stickers (converted with `ffmpeg`) and its embeds. A reply stays a reply on Fluxer, whose webhooks take one; on
 Discord, whose webhooks do not, it shows the message it answers above it. A thread or a forum's post is bridged into
 its counterpart, and a channel's topic follows it. A message a webhook of the bridge posted is never bridged back.
@@ -248,5 +249,5 @@ a failure there keeps the version installed. Only when the install ends well doe
 
 Its tests ([Testing](./TESTING.md#fluxcord)): `sh dist/fluxcord/test-install.sh` and `sh dist/fluxcord/test-update.sh`
 (a fake jail and a local repository), `node dist/fluxcord/test-config.mjs`, `node dist/fluxcord/link/test-links.mjs`, `node dist/fluxcord/link/test-commands.mjs`,
-`node dist/fluxcord/test-patches.mjs SRC` (our patches in Fluxcord's own mention parser) and `python3
+`node dist/fluxcord/test-patches.mjs SRC` (our patches in Fluxcord's own mention parser and the name a copy shows) and `python3
 dist/fluxcord/test-mirror-guild.py`.
