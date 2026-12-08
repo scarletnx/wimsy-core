@@ -52,8 +52,7 @@ copy() {
 	mkdir -p "$t/dist/link" "$t/dist/patches"
 	cp "$here/config.js" "$here/fluxcord.rc" "$here/fluxcord-link.rc" "$here/fluxcord.env.sample" "$here/test-patches.mjs" \
 		"$here/update.sh" "$t/dist/"
-	cp "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/test-links.mjs" \
-		"$here/link/test-commands.mjs" "$t/dist/link/"
+	cp "$here"/link/*.mjs "$t/dist/link/"
 	sed -e "s|^FLUXCORD_URL=.*|FLUXCORD_URL=$t/fluxcord|" -e "s|^FLUXCORD_COMMIT=.*|FLUXCORD_COMMIT=$pin|" \
 		"$here/install.sh" > "$t/dist/install.sh"
 	printf -- '--- a/index.js\n+++ b/index.js\n@@ -1 +1 @@\n-console.log("index")\n+console.log("patched")\n' \

@@ -12,6 +12,7 @@
 * [Bridging the channels](#bridging-the-channels)
 * [The structure, the same on Fluxer](#the-structure-the-same-on-fluxer)
 * [Mentions and linked accounts](#mentions-and-linked-accounts)
+  * [Who wrote a bridged message](#who-wrote-a-bridged-message)
 * [Settings](#settings)
 * [The service](#the-service)
 * [A newer Fluxcord](#a-newer-fluxcord)
@@ -165,9 +166,32 @@ replaced with both ids, each unlink, and each code refused with why; never a cod
 | `fluxcord_link_dir` | `/usr/local/fluxcord` | Fluxcord's folder, where it is installed |
 | `fluxcord_link_env_file` | `/usr/local/etc/fluxcord.env` | Fluxcord's env file, for the tokens |
 | `fluxcord_link_data` | `/var/db/fluxcord` | the folder of `links.json`, which Fluxcord reads too |
+| `fluxcord_link_listen` | none: no port | `host:port` (or a port) where it answers who wrote a bridged message |
+| `fluxcord_link_secret` | `/usr/local/etc/fluxcord-link.secret` | the secret those requests are signed with; the user's, 600 |
 
     sysrc -j fluxcord fluxcord_link_enable=YES
     service -j fluxcord fluxcord_link start
+
+### Who wrote a bridged message
+
+On Discord a message from Fluxer is the bridge's webhook's, under the name and picture its author has on Fluxer, which
+anyone may take. A bot that trusts people by their Discord id (AogoWimsy) asks the links service instead: with
+`fluxcord_link_listen` set it answers `GET /bridged/discord/<message id>?webhook=<webhook id>` with the Fluxer author
+Fluxcord recorded for that copy in its database (read-only) and the Discord account that author linked:
+
+    {"webhook": true, "bridged": true, "author": "<Fluxer id>", "name": "<Fluxer name>", "linked": "<Discord id or null>"}
+
+or `"bridged": false` and `why` (a webhook none of the bridge's, a copy of a Discord message, no record of it). A copy
+younger than 15 seconds may not be recorded yet, as Fluxcord records it once Discord answers the post: the service
+looks again for up to 3 seconds. The request carries `X-Wimsy-Time` (seconds) and `X-Wimsy-Sign`, the HMAC-SHA256 of
+`request`, the time and the path with its query, a line each, under the secret; the answer carries `X-Wimsy-Sign` of
+`response`, the request's time, its path and the body. A request more than 60 seconds off the server's clock or not
+signed with the secret gets 401, unsigned, and a log line with the address and why; an answer whose signature does not
+hold is not the service's. `install.sh` makes the secret once (`openssl rand -hex 32`); the asking bot keeps a copy in a
+600 file of its own.
+
+    sysrc -j fluxcord fluxcord_link_listen=192.168.28.1:8766
+    service -j fluxcord fluxcord_link restart
 
 ## Settings
 
