@@ -53,7 +53,8 @@ copy() {
 	mkdir -p "$t/dist/link" "$t/dist/patches"
 	cp "$here/config.js" "$here/fluxcord.rc" "$here/fluxcord-link.rc" "$here/fluxcord.env.sample" "$here/test-patches.mjs" \
 		"$t/dist/"
-	cp "$here/link/links.mjs" "$here/link/service.mjs" "$here/link/test-links.mjs" "$t/dist/link/"
+	cp "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/test-links.mjs" \
+		"$here/link/test-commands.mjs" "$t/dist/link/"
 	sed -e "s|^FLUXCORD_URL=.*|FLUXCORD_URL=$t/fluxcord|" -e "s|^FLUXCORD_COMMIT=.*|FLUXCORD_COMMIT=$1|" \
 		"$here/install.sh" > "$t/dist/install.sh"
 	shift
@@ -83,7 +84,7 @@ check "its files, the pin and config.js" '[ -f "$r/usr/local/fluxcord/index.js" 
 check "no .new left" '[ ! -e "$r/usr/local/fluxcord.new" ]'
 check "both rc scripts" '[ -x "$r/usr/local/etc/rc.d/fluxcord" ] && [ -x "$r/usr/local/etc/rc.d/fluxcord_link" ]'
 check "the account links beside it" '[ -f "$r/usr/local/fluxcord/wimsy/links.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/service.mjs" ]'
-check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-patches.mjs ." "$t/log"'
+check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-patches.mjs ." "$t/log"'
 check "the env file from the sample, 600, the user its owner" '[ "$(stat -c %a "$r/usr/local/etc/fluxcord.env" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord.env")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord.env" "$t/log"'
 check "node, npm, python3, gmake, ffmpeg, pkg bootstrapped unasked" 'grep -q "bridge: env ASSUME_ALWAYS_YES=yes pkg install -y node24 npm-node24 python3 gmake ffmpeg" "$t/log"'
 check "pnpm at its pin, then the lockfile alone, against node's and libuv's headers" 'grep -q "bridge: npm install -g pnpm@12.24.0" "$t/log" && grep -q "bridge: env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include CXXFLAGS=-I/usr/local/include sh -c cd /usr/local/fluxcord.new && pnpm install --prod --frozen-lockfile" "$t/log"'
