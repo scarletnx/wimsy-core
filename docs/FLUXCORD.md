@@ -60,12 +60,13 @@ As root on the host, from a checkout:
 `dist/fluxcord/install.sh JAIL` clones Fluxcord on the host and checks the commit by its id, then in the jail: node 24,
 npm, python3, gmake and ffmpeg from its package repository; the user `fluxcord`; the commit's files, with this
 repository's `config.js`, ready in `/usr/local/fluxcord.new`, where pnpm (at `PNPM_VERSION`) installs the dependencies
-by the lockfile's checksums, never resolving one again, and builds the native modules (SQLite's) against node's own
-headers. Only then does it take `/usr/local/fluxcord`'s place, the one there before kept as
-`/usr/local/fluxcord.<its commit>`. A pnpm that fails leaves the installed one as it was, and its attempt in
-`/usr/local/fluxcord.new`, which the next install refuses to start over until it is moved aside. It puts the rc script
-in, and `/usr/local/etc/fluxcord.env` from its sample when there is none (the user's, 600). A running service is
-restarted on the new one; it turns no service on.
+by the lockfile's checksums, never resolving one again, and builds the native modules (SQLite's) against node's
+headers and libuv's (FreeBSD's node is built on the system's libuv). Only then does it take `/usr/local/fluxcord`'s
+place, the one there before kept as `/usr/local/fluxcord.<its commit>`. A pnpm that fails leaves the installed one as
+it was, and its attempt in `/usr/local/fluxcord.new`, which the next install refuses to start over until it is moved
+aside. It puts the rc script in, and `/usr/local/etc/fluxcord.env` from its sample when there is none (the user's,
+600). A running service is restarted on the new one; it turns no service on. A jail just made, with only pkg's
+bootstrapper, gets pkg too.
 
 Then the env file's tokens and ids ([Settings](#settings)), and:
 

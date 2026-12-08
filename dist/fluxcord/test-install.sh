@@ -73,8 +73,8 @@ check "its files, the pin and config.js" '[ -f "$r/usr/local/fluxcord/index.js" 
 check "no .new left" '[ ! -e "$r/usr/local/fluxcord.new" ]'
 check "the rc script" '[ -x "$r/usr/local/etc/rc.d/fluxcord" ]'
 check "the env file from the sample, 600, the user its owner" '[ "$(stat -c %a "$r/usr/local/etc/fluxcord.env" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord.env")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord.env" "$t/log"'
-check "node, npm, python3, gmake, ffmpeg" 'grep -q "bridge: pkg install -y node24 npm-node24 python3 gmake ffmpeg" "$t/log"'
-check "pnpm at its pin, then the lockfile alone, against node's headers" 'grep -q "bridge: npm install -g pnpm@12.24.0" "$t/log" && grep -q "bridge: env npm_config_nodedir=/usr/local sh -c cd /usr/local/fluxcord.new && pnpm install --prod --frozen-lockfile" "$t/log"'
+check "node, npm, python3, gmake, ffmpeg, pkg bootstrapped unasked" 'grep -q "bridge: env ASSUME_ALWAYS_YES=yes pkg install -y node24 npm-node24 python3 gmake ffmpeg" "$t/log"'
+check "pnpm at its pin, then the lockfile alone, against node's and libuv's headers" 'grep -q "bridge: npm install -g pnpm@12.24.0" "$t/log" && grep -q "bridge: env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include CXXFLAGS=-I/usr/local/include sh -c cd /usr/local/fluxcord.new && pnpm install --prod --frozen-lockfile" "$t/log"'
 check "the user made" 'grep -q "bridge: pw useradd fluxcord -g fluxcord" "$t/log"'
 check "no service started" '! grep -q "service fluxcord restart" "$t/log" && ! grep -q "fluxcord_enable" "$t/log"'
 
