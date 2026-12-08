@@ -20,7 +20,8 @@ What CI runs on each pull request and each push to main (`.github/workflows/test
 Discord:
 
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
-        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs && sh dist/freebsd/check-plists.sh &&
+        sh dist/fluxcord/test-install.sh && node dist/fluxcord/test-config.mjs &&
+        python3 dist/fluxcord/test-mirror-guild.py && sh dist/freebsd/check-plists.sh &&
         python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
         sh scripts/test-check-theme.sh && sh scripts/check-theme.sh
@@ -202,6 +203,13 @@ attempt, which the next install refuses to start over; and a commit the reposito
 `dist/fluxcord/test-config.mjs` loads `config.js` with env files made for it: every value and the ports off, the data
 folder from the service, a needed key empty, a key it does not know, an id that is not digits and a line with no `=`,
 each stopping it, named, with no token in what it says.
+
+`dist/fluxcord/test-mirror-guild.py` plans a server and a community given as data and applies the plan to a fake
+Fluxer: roles made or edited by name, a managed role left out and said, the everyone role keeping Fluxer's own bits,
+channels made or edited, a private channel's deny carried while a bot role's and a member's overwrites are left out and
+said, a channel type Fluxer lacks, a bitrate clamped; `--fresh` matching nothing by name and `--delete` sparing the bot's
+role and the everyone role; the state following a rename; voice channels after the others; and apply's calls: every
+create before any delete, overwrites and categories by their new ids, the order by preceding sibling, the role order.
 
 ## The docs
 
