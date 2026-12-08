@@ -91,7 +91,10 @@ run bridge
 check "a third keeps both before, the second by its time" '[ $status = 0 ] && ls -d "$r/usr/local/fluxcord.$pin".* > /dev/null 2>&1'
 
 before=$(ls "$r/usr/local")
-FAIL_PNPM=1 run bridge
+# exported, not set before the function: FreeBSD's sh keeps an assignment before a function out of its children
+export FAIL_PNPM=1
+run bridge
+unset FAIL_PNPM
 check "a failed pnpm install leaves the one installed in place" '[ $status = 1 ] && grep -q "pnpm install failed in bridge" "$t/out" && [ -f "$r/usr/local/fluxcord/index.js" ] && [ -d "$r/usr/local/fluxcord.new" ]'
 run bridge
 check "an install that did not end stops the next, named" '[ $status = 1 ] && grep -q "fluxcord.new is there from an install that did not end" "$t/out"'
