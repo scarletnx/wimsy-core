@@ -136,20 +136,25 @@ that name, if any; a reply to a message the bridge brought pings its author on t
 linked goes by the link instead, whatever its name: `patches/0001-mentions-follow-linked-accounts.patch` makes
 Fluxcord's mention parser look up `links.json` in its data folder first, and fall back to the name.
 
-A person links their two accounts with the bot (AccordWimsy here), by direct message:
+A person links their two accounts with the bot (AccordWimsy here):
 
-1. On one side, send the bot `link` (or `aw!link` in any channel).
-2. The bot answers there, by direct message, with a code of 8 letters and digits, good for 10 minutes.
+1. On one side, write `@AccordWimsy link` in any channel (or send the bot `link` by direct message).
+2. The bot sends you, by direct message, a code of 8 letters and digits, good for 10 minutes, with the next step:
+   `Now, from your Fluxer account, DM AccordWimsy this code: K7P2QX9M (valid 10 min)` (Discord, from Fluxer). In the
+   channel it answers only `Sent you a DM.`; with your direct messages closed it says so there, and how to open them,
+   and never shows the code.
 3. On the other side, send the bot that code by direct message, from your account there.
 
 The bot answers `Linked:` with both accounts' names. Only the person who holds both accounts can link them: the code
 comes by direct message to the account that asked, and counts only when the other side's account sends it back. A code
 works once; a new `link` takes the place of the account's earlier code; a code sent back on its own side is refused and
 stays good; 5 wrong codes in 10 minutes refuse the next unread. Linking an account linked before replaces its old
-link. `unlink` takes the link away, `whois` says what you are linked to, and in a channel `aw!whois @someone` says it
-for them; `help` lists them. The codes waiting for their answer live in memory only.
+link. `unlink` takes the link away, `whois` says what you are linked to, and in a channel `@AccordWimsy whois @someone`
+says it for them; `help` lists them. In a channel each takes the bot's mention first, or `aw!`. The bridge carries
+`@AccordWimsy link` to the other side as anyone's message, but its copy, a webhook's, starts nothing there, nor does
+the bot's own answer. The codes waiting for their answer live in memory only.
 
-These are answered by `dist/fluxcord/link/service.mjs`, installed in Fluxcord's folder (`wimsy/`) and run as the
+These are answered by `dist/fluxcord/link/service.mjs` (what it answers: `link/commands.mjs`), installed in Fluxcord's folder (`wimsy/`) and run as the
 service `fluxcord_link` (`dist/fluxcord/fluxcord-link.rc`): the same bots, on a gateway session of their own, which answer only those words in a direct
 message and `aw!` in a channel. Its log lines (`fluxcord-link:` in syslog) say each code asked for, each link made or
 replaced with both ids, each unlink, and each code refused with why; never a code.
@@ -216,6 +221,6 @@ a failure there keeps the version installed. Only when the install ends well doe
 `install.sh`, for a pull request of this repository.
 
 Its tests ([Testing](./TESTING.md#fluxcord)): `sh dist/fluxcord/test-install.sh` and `sh dist/fluxcord/test-update.sh`
-(a fake jail and a local repository), `node dist/fluxcord/test-config.mjs`, `node dist/fluxcord/link/test-links.mjs`,
+(a fake jail and a local repository), `node dist/fluxcord/test-config.mjs`, `node dist/fluxcord/link/test-links.mjs`, `node dist/fluxcord/link/test-commands.mjs`,
 `node dist/fluxcord/test-patches.mjs SRC` (our patches in Fluxcord's own mention parser) and `python3
 dist/fluxcord/test-mirror-guild.py`.

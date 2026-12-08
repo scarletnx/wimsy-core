@@ -24,6 +24,7 @@ jobs:
       - run: sh dist/fluxcord/test-install.sh
       - run: node dist/fluxcord/test-config.mjs
       - run: node dist/fluxcord/link/test-links.mjs
+      - run: node dist/fluxcord/link/test-commands.mjs
       - run: sh dist/fluxcord/test-update.sh
       - name: Our patches in Fluxcord's own code, at the pin
         run: |

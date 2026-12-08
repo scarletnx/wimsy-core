@@ -21,7 +21,7 @@ Discord:
 
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
         sh dist/fluxcord/test-install.sh && sh dist/fluxcord/test-update.sh && node dist/fluxcord/test-config.mjs &&
-        node dist/fluxcord/link/test-links.mjs &&
+        node dist/fluxcord/link/test-links.mjs && node dist/fluxcord/link/test-commands.mjs &&
         python3 dist/fluxcord/test-mirror-guild.py && sh dist/freebsd/check-plists.sh &&
         python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
@@ -215,7 +215,11 @@ install that fails keeping the pin, and main's newest by default.
 `dist/fluxcord/link/test-links.mjs`: a code given on one side and sent back on the other, one expired, wrong (and too
 many wrong), reused and sent back on its own side, a new code replacing the earlier one; links kept in a 600 file,
 replaced and taken away, a file of another version refused; the lookup the patched parser makes, following the file,
-and a broken file meaning names, said. `dist/fluxcord/test-patches.mjs SRC` runs Fluxcord's own mention parser, patched,
+and a broken file meaning names, said. `dist/fluxcord/link/test-commands.mjs`: the commands' forms (a mention of the bot, `aw!`, a direct message, a
+channel's talk that is none), `@AccordWimsy link` in a channel sending the code and the next step by direct message
+and one line in the channel, direct messages closed said there with no code, the bridge's copy of a command and the
+bot's own answer starting nothing, a code coming back on the other side linking the two, and whois, unlink and help.
+`dist/fluxcord/test-patches.mjs SRC` runs Fluxcord's own mention parser, patched,
 with stand-ins for its libraries: a Discord message's and a Fluxer message's mentions of a linked account become the
 other side's account, an unlinked one keeps its name. CI runs it on Fluxcord at the pin, `install.sh` in the jail on the
 tree it is about to install.
