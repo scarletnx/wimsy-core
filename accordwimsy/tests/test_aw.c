@@ -7,6 +7,7 @@
 #include "config.h"
 #include "git.h"
 #include "sync.h"
+#include <ctype.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -131,6 +132,13 @@ typedef struct {
     int ncomments;
 } Repo;
 static Repo repos[8];
+/* a label's colour as a Forgejo keeps and answers it: the hex digits in lower case, with no '#' */
+static void forgejo_color(char* to, const char* color) {
+    int i = 0;
+    if (color && *color == '#') ++color;
+    for (; color && color[i] && i < 15; ++i) to[i] = (char)tolower((unsigned char)color[i]);
+    to[i] = 0;
+}
 static int nrepos, next_id = 1000, writes[4], skew; /* POST PATCH PUT DELETE; skew: a number the Forgejo gets wrong */
 static int merge_fails; /* the next merges failing, as a Forgejo that answers 500 */
 static Repo* repo_of(const char* name) {
@@ -436,7 +444,20 @@ static void forgejo(const char* method, const char* path, const cJSON* in, AwAns
         return;
     }
     if (!strncmp(rest, "/labels", 7)) {
-        if (!strcmp(method, "GET")) {
+        int at = !strncmp(rest, "/labels/", 8) ? atoi(rest + 8) : 0;
+        if (at && !strcmp(method, "PATCH")) {
+            int i;
+            for (i = 0; i < r->nlabels && r->labels[i].id != at; ++i) continue;
+            if (i == r->nlabels) {
+                out->status = 404;
+                return;
+            }
+            snprintf(r->labels[i].name, 64, "%s", jstr(in, "name"));
+            forgejo_color(r->labels[i].color, jstr(in, "color"));
+            snprintf(r->labels[i].description, 64, "%s", jstr(in, "description"));
+            out->status = 200;
+            out->body = aw_format("{\"id\":%d}", at);
+        } else if (!strcmp(method, "GET")) {
             Buf b = {0};
             int i;
             buf_add(&b, "[");
@@ -450,7 +471,7 @@ static void forgejo(const char* method, const char* path, const cJSON* in, AwAns
             int i = r->nlabels++;
             r->labels[i].id = next_id++;
             snprintf(r->labels[i].name, 64, "%s", jstr(in, "name"));
-            snprintf(r->labels[i].color, 16, "%s", jstr(in, "color"));
+            forgejo_color(r->labels[i].color, jstr(in, "color"));
             snprintf(r->labels[i].description, 64, "%s", jstr(in, "description"));
             out->status = 201;
             out->body = aw_format("{\"id\":%d}", r->labels[i].id);
@@ -1185,7 +1206,7 @@ int main(void) {
     github("repos/org/empty/labels?", "[]");
     github("repos/org/empty/issues?state=all&sort=updated&direction=asc", "[]");
     github("repos/org/empty/issues/comments?sort=updated&direction=asc", "[]");
-    github("repos/org/game/labels?", "[{\"name\":\"bug\",\"color\":\"d73a4a\",\"description\":\"It is broken\"}]");
+    github("repos/org/game/labels?", "[{\"name\":\"bug\",\"color\":\"D73A4A\",\"description\":\"It is broken\"}]");
     github("repos/org/game/issues?state=all&sort=updated&direction=asc", issues_v1);
     github_pull(2, "bob:fix-sound", "main", merged2);
     github("repos/org/game/issues/comments?sort=updated&direction=asc", comments_v1);
@@ -1205,7 +1226,7 @@ int main(void) {
     CHECK(strstr(gh_refs, "refs/heads/feature") && strstr(gh_refs, "refs/tags/v1") && !strcmp(gh_refs, fj_refs));
     free(gh_refs);
     free(fj_refs);
-    CHECK(game && game->nissues == 4 && game->nlabels == 1 && !strcmp(game->labels[0].color, "#d73a4a"));
+    CHECK(game && game->nissues == 4 && game->nlabels == 1 && !strcmp(game->labels[0].color, "d73a4a"));
     if (game && game->nissues == 4) {
         CHECK(!strcmp(game->issues[0].title, "Sound is off") && !strcmp(game->issues[0].state, "open"));
         CHECK(strstr(game->issues[0].body, "> From GitHub: [#1](https://github.com/org/game/issues/1), opened by "
@@ -1234,7 +1255,8 @@ int main(void) {
     }
 
     /* the second pass, nothing changed: GitHub asked from where the first stopped, the Forgejo written to only for
-       its Releases tab, turned off on every pass */
+       its Releases tab, turned off on every pass. The label stays as it is, though the Forgejo answers its colour
+       with no '#' and in lower case, and GitHub in capitals */
     ngh_asked = 0;
     github("repos/org/game/issues?state=all&sort=updated&direction=asc&since=2026-10-05T10:00:00Z",
            "[{\"number\":1,\"title\":\"Sound is off\",\"state\":\"open\",\"body\":\"No sound.\","
