@@ -2,7 +2,8 @@
 # Copyright 2026 the ScarletNX contributors
 #
 #   make        accordwimsy, linked with libcurl and OpenSSL's libcrypto (its SHA-256)
-#   make test   the tests: no network (a fake GitHub and Forgejo), git on local bare repositories
+#   make test   the tests: no network (a fake GitHub and Forgejo), git on local bare repositories, and the
+#               upload through libcurl to a server of the test's own on 127.0.0.1
 #
 # BSD make and GNU make alike. cJSON is ReiWimsy's copy (../rei/third_party/cjson).
 
@@ -24,11 +25,15 @@ all: accordwimsy
 accordwimsy: $(LOGIC) src/http.o src/main.o
 	$(CC) $(CFLAGS) -o $@ $(LOGIC) src/http.o src/main.o $(CURL_LIBS) $(CRYPTO_LIBS) -lm
 
-test: accordwimsy tests/test_aw
+test: accordwimsy tests/test_aw tests/test_http
 	./tests/test_aw
+	./tests/test_http
 
 tests/test_aw: $(LOGIC) tests/test_aw.c
 	$(CC) $(CFLAGS) $(OURS) -o $@ tests/test_aw.c $(LOGIC) $(CRYPTO_LIBS) -lm
+# the upload through libcurl, against a server of the test's own on 127.0.0.1
+tests/test_http: $(LOGIC) src/http.o tests/test_http.c
+	$(CC) $(CFLAGS) $(OURS) $(CURL_CFLAGS) -o $@ tests/test_http.c src/http.o $(LOGIC) $(CURL_LIBS) $(CRYPTO_LIBS) -lm
 
 src/util.o: src/util.c src/aw.h
 	$(CC) $(CFLAGS) $(OURS) $(CRYPTO_CFLAGS) -c -o $@ src/util.c
@@ -47,6 +52,6 @@ src/cjson.o: $(CJSON)/cJSON.c $(CJSON)/cJSON.h
 	$(CC) $(CFLAGS) -std=c89 -c -o $@ $(CJSON)/cJSON.c
 
 clean:
-	rm -f $(LOGIC) src/http.o src/main.o accordwimsy tests/test_aw
+	rm -f $(LOGIC) src/http.o src/main.o accordwimsy tests/test_aw tests/test_http
 
 .PHONY: all test clean

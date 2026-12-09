@@ -135,8 +135,10 @@ void aw_http_upload(void* ctx, const char* url, const char* auth, const char* pa
     part = curl_mime_addpart(form);
     curl_mime_name(part, "attachment");
     curl_mime_type(part, "application/octet-stream");
-    curl_mime_filename(part, name);
     done = curl_mime_filedata(part, path);
+    /* after the data: curl_mime_filedata names the part after the file on disk (release.part), over a name set
+       before it */
+    if (done == CURLE_OK) done = curl_mime_filename(part, name);
     if (done == CURLE_OK) {
         curl_easy_setopt(curl, CURLOPT_MIMEPOST, form);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, body_of);
