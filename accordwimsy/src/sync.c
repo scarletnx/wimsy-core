@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -198,6 +199,14 @@ static int patch_repo(Aw* a, const cJSON* repo) {
     cJSON_Delete(got);
     return 0;
 }
+/* 1 when two labels' colours are the same: a Forgejo answers one with no '#' and in lower case, GitHub gives its hex
+   digits in either case */
+static int same_color(const char* a, const char* b) {
+    if (!a || !b) return a == b;
+    if (*a == '#') ++a;
+    if (*b == '#') ++b;
+    return !strcasecmp(a, b);
+}
 /* GitHub's labels on the Forgejo, made or edited where they differ: name -> the Forgejo's id, in ids */
 static int labels(Aw* a, const char* name, cJSON* ids) {
     char *gh_path = aw_format("repos/%s/%s/labels?", a->config->org, name),
@@ -208,7 +217,7 @@ static int labels(Aw* a, const char* name, cJSON* ids) {
         const char *label = jstr(l, "name"), *color = jstr(l, "color"), *about = jstr(l, "description");
         char* hex = aw_format("#%s", color ? color : "ededed");
         for (o = ours->child; o && strcmp(jstr(o, "name") ? jstr(o, "name") : "", label); o = o->next) continue;
-        if (!o || strcmp(jstr(o, "color") ? jstr(o, "color") : "", hex) ||
+        if (!o || !same_color(jstr(o, "color"), hex) ||
             strcmp(jstr(o, "description") ? jstr(o, "description") : "", about ? about : "")) {
             cJSON *want = cJSON_CreateObject(), *got;
             char* at = o ? aw_format("%s/%.0f", fj_path, jnum(o, "id")) : NULL;

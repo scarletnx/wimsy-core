@@ -51,7 +51,8 @@ built.
 `accordwimsy/tests/test_aw.c`, against a fake GitHub and a fake Forgejo and git on bare repositories: the env file and
 its refusals, the release rules among them; a file's SHA-256 against the known vectors; the first pass (repositories,
 branches and tags, labels, every number, a missing one, a pull request); a pass with nothing new (GitHub asked from
-where the last stopped, the Forgejo written to only for its Releases tab); edits and new ones (an issue, a comment, a
+where the last stopped, the Forgejo written to only for its Releases tab, a label left as it is though the Forgejo
+answers its colour with no `#` and in lower case); edits and new ones (an issue, a comment, a
 branch deleted); the releases (those the rules pick made with their files, nothing written again, an edit, a file
 replaced and one removed, one the rules pick no more, a file whose SHA-256 is not GitHub's, one waiting for its tag,
 one GitHub deleted kept the grace, a `state.json` lost); RFC 3339 times; a repository made again by a migration (the
