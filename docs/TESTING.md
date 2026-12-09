@@ -22,6 +22,7 @@ Discord:
     make -C rei test && make -C chatbackup test && make -C accordwimsy test && make -C tracer test &&
         sh dist/fluxcord/test-install.sh && sh dist/fluxcord/test-update.sh && node dist/fluxcord/test-config.mjs &&
         node dist/fluxcord/link/test-links.mjs && node dist/fluxcord/link/test-commands.mjs &&
+        node dist/fluxcord/link/test-roles.mjs &&
         python3 dist/fluxcord/test-mirror-guild.py && sh dist/freebsd/check-plists.sh &&
         python3 scripts/test-mutants.py &&
         sh scripts/test-install.sh && python3 scripts/test-check-docs.py && python3 scripts/check-docs.py &&
@@ -218,7 +219,11 @@ replaced and taken away, a file of another version refused; the lookup the patch
 and a broken file meaning names, said. `dist/fluxcord/link/test-commands.mjs`: the commands' forms (a mention of the bot, `aw!`, a direct message, a
 channel's talk that is none), `@AccordWimsy link` in a channel sending the code and the next step by direct message
 and one line in the channel, direct messages closed said there with no code, the bridge's copy of a command and the
-bot's own answer starting nothing, a code coming back on the other side linking the two, and whois, unlink and help.
+bot's own answer starting nothing, a code coming back on the other side linking the two, the role sync run on the pair
+it links (its failure said, the link kept), and whois, unlink and help. `dist/fluxcord/link/test-roles.mjs`: a linked
+person's twinned Discord roles given on Fluxer and taken back, a Fluxer role with no twin, a bot's role and `@everyone`
+left alone, someone on one side only left as they are and said, a state file missing, broken and fixed (said once per
+change, read again), and a full pass going on past a pair that fails.
 `dist/fluxcord/test-patches.mjs SRC` runs Fluxcord's own mention parser, patched,
 with stand-ins for its libraries: a Discord message's and a Fluxer message's mentions of a linked account become the
 other side's account, an unlinked one keeps its name; and its renderIdentity: a copy's name carries the account's tag

@@ -42,8 +42,9 @@ export function help(botName) {
 \`unlink\` takes the link away, \`whois\` says what you are linked to (\`@${botName} whois @someone\` in a channel, for them).`;
 }
 
-// handle(platform, message): bots maps each platform to its bot's { id, name }
-export function makeHandler({ store, codes, bots, log = () => {} }) {
+// handle(platform, message): bots maps each platform to its bot's { id, name }; onLink(discord, fluxer) runs after
+// each link made (the role sync), and its failure is said without undoing the link
+export function makeHandler({ store, codes, bots, log = () => {}, onLink = async () => {} }) {
   return async function handle(platform, message) {
     if (message.author?.bot || message.webhookId) return;
     const inDm = !message.guildId;
@@ -102,5 +103,10 @@ export function makeHandler({ store, codes, bots, log = () => {} }) {
     await reply(`Linked: this ${NAMES[platform]} account, ${nameOf(user)}, and the ${NAMES[r.from.platform]} account ` +
       `${r.from.name} are one person to the bridge now: a mention of you on either side pings you on the other.` +
       (replaced.length ? " The link each had before is gone." : "") + " `unlink` takes it away.");
+    try {
+      await onLink(discord, fluxer);
+    } catch (e) {
+      log(`roles after linking discord ${discord} and fluxer ${fluxer} failed: ${e.message}`);
+    }
   };
 }

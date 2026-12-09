@@ -69,7 +69,8 @@ echo "$FLUXCORD_COMMIT" > "$new/.commit"
 install -m 644 "$here/config.js" "$new/config.js"
 install -d "$new/wimsy"
 install -m 644 "$here/link/links.mjs" "$here/link/commands.mjs" "$here/link/service.mjs" "$here/link/bridged.mjs" \
-	"$here/link/test-links.mjs" "$here/link/test-commands.mjs" "$here/link/test-bridged.mjs" "$here/test-patches.mjs" \
+	"$here/link/roles.mjs" "$here/link/test-links.mjs" "$here/link/test-commands.mjs" "$here/link/test-bridged.mjs" \
+	"$here/link/test-roles.mjs" "$here/test-patches.mjs" \
 	"$new/wimsy/"
 jexec "$jail" npm install -g "pnpm@$PNPM_VERSION"
 # FreeBSD's node is built on the system's libuv, whose uv.h is in /usr/local/include, not among node's headers
@@ -79,7 +80,7 @@ if ! jexec "$jail" env npm_config_nodedir=/usr/local CFLAGS=-I/usr/local/include
 	exit 1
 fi
 if ! jexec "$jail" sh -c \
-	'cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-patches.mjs .'; then
+	'cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-roles.mjs && node wimsy/test-patches.mjs .'; then
 	echo "our tests failed on the new Fluxcord in $jail: /usr/local/fluxcord is as it was, /usr/local/fluxcord.new holds it" >&2
 	exit 1
 fi

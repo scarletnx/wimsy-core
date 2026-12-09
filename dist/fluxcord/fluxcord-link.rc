@@ -8,7 +8,9 @@
 # output in syslog. It reads the tokens from Fluxcord's env file through its config.js, and keeps the links in
 # links.json in Fluxcord's data folder, which Fluxcord's patched mention parser reads. With fluxcord_link_listen set it
 # also answers who wrote a message the bridge posted on Discord, to requests signed with the secret in
-# fluxcord_link_secret (owned by fluxcord, mode 600).
+# fluxcord_link_secret (owned by fluxcord, mode 600). With fluxcord_link_discord_guild and fluxcord_link_fluxer_guild
+# set it gives a linked person, on Fluxer, the twins of their Discord roles that mirror-guild.py made (its state file,
+# fluxcord_link_roles_state, which the fluxcord group is let read), and takes back the ones they lose.
 
 . /etc/rc.subr
 
@@ -22,6 +24,9 @@ load_rc_config $name
 : ${fluxcord_link_data:=/var/db/fluxcord}
 : ${fluxcord_link_listen:=}
 : ${fluxcord_link_secret:=/usr/local/etc/fluxcord-link.secret}
+: ${fluxcord_link_discord_guild:=}
+: ${fluxcord_link_fluxer_guild:=}
+: ${fluxcord_link_roles_state:=}
 
 pidfile=/var/run/${name}.pid
 command=/usr/sbin/daemon
@@ -33,6 +38,12 @@ fluxcord_link_precmd()
 {
 	install -d -o fluxcord -g fluxcord -m 700 "${fluxcord_link_data}"
 	export FLUXCORD_ENV_FILE="${fluxcord_link_env_file}" FLUXCORD_DATA_DIR="${fluxcord_link_data}"
+	export FLUXCORD_LINK_DISCORD_GUILD="${fluxcord_link_discord_guild}" FLUXCORD_LINK_FLUXER_GUILD="${fluxcord_link_fluxer_guild}"
+	local state="${fluxcord_link_roles_state:-${fluxcord_link_data}/mirror-state.json}"
+	export FLUXCORD_LINK_ROLES_STATE="${state}"
+	if [ -n "${fluxcord_link_discord_guild}" ] && [ -f "${state}" ]; then
+		chgrp fluxcord "${state}" && chmod 640 "${state}"
+	fi
 	if [ -n "${fluxcord_link_listen}" ]; then
 		export FLUXCORD_LINK_LISTEN="${fluxcord_link_listen}" FLUXCORD_LINK_SECRET_FILE="${fluxcord_link_secret}"
 	fi
