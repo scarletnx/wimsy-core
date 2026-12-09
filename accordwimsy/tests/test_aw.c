@@ -1083,6 +1083,18 @@ int main(void) {
     char template[] = "/tmp/accordwimsy-test.XXXXXX";
     CHECK(!strcmp(AW_AGENT, "accordwimsy (https://github.com/scarletnx/wimsy-core)"));
     if (!mkdtemp(template)) return 1;
+    /* no repository of the one that runs the tests: from a git hook or `git rebase --exec`, GIT_DIR names the
+       checkout, wins over each command's -C, and the fake repositories' commits, branches, tags and pushes would land
+       in it (git rev-parse --local-env-vars) */
+    {
+        static const char* const repo_vars[] = {
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+            "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+            "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE",
+            "GIT_COMMON_DIR"};
+        size_t i;
+        for (i = 0; i < sizeof repo_vars / sizeof *repo_vars; ++i) unsetenv(repo_vars[i]);
+    }
     /* no one's git settings: a commit signed through a pinentry, an insteadOf */
     setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1);
     setenv("GIT_CONFIG_NOSYSTEM", "1", 1);
