@@ -156,10 +156,21 @@ says it for them; `help` lists them. In a channel each takes the bot's mention f
 `@AccordWimsy link` to the other side as anyone's message, but its copy, a webhook's, starts nothing there, nor does
 the bot's own answer. The codes waiting for their answer live in memory only.
 
+A link carries roles too, one way: a linked person's Discord roles are held on Fluxer by the twins mirror-guild.py made
+of them (its state file maps each Discord role to its Fluxer one). Each is given when the link is made, when the
+person's roles change on Discord or they join it, and in one full pass over every link when the service starts; a
+twin whose Discord role the person no longer holds is taken back. A Fluxer role with no Discord twin is never touched,
+nor is `@everyone`, nor are a bot's or an integration's roles, which mirror-guild.py does not make. `unlink` takes no
+role away. Someone on one side only keeps what they have, and the log says so. It is on when both
+`fluxcord_link_discord_guild` and `fluxcord_link_fluxer_guild` are set; one alone stops the service, naming both values.
+It needs the Discord bot's Server Members intent (Bot, Privileged Gateway Intents, in the developer portal), and on
+Fluxer a role above the roles it gives (the bot has Administrator, as mirror-guild.py needs).
+
 These are answered by `dist/fluxcord/link/service.mjs` (what it answers: `link/commands.mjs`), installed in Fluxcord's folder (`wimsy/`) and run as the
 service `fluxcord_link` (`dist/fluxcord/fluxcord-link.rc`): the same bots, on a gateway session of their own, which answer only those words in a direct
 message and `aw!` in a channel. Its log lines (`fluxcord-link:` in syslog) say each code asked for, each link made or
-replaced with both ids, each unlink, and each code refused with why; never a code.
+replaced with both ids, each unlink, each code refused with why, and each role given or taken back with both
+accounts' and both roles' ids; never a code.
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -169,6 +180,9 @@ replaced with both ids, each unlink, and each code refused with why; never a cod
 | `fluxcord_link_data` | `/var/db/fluxcord` | the folder of `links.json`, which Fluxcord reads too |
 | `fluxcord_link_listen` | none: no port | `host:port` (or a port) where it answers who wrote a bridged message |
 | `fluxcord_link_secret` | `/usr/local/etc/fluxcord-link.secret` | the secret those requests are signed with; the user's, 600 |
+| `fluxcord_link_discord_guild` | none: no role sync | the Discord server whose roles a linked person's Fluxer roles follow |
+| `fluxcord_link_fluxer_guild` | none: no role sync | the Fluxer community where they are given |
+| `fluxcord_link_roles_state` | none: `mirror-state.json` in `fluxcord_link_data` | mirror-guild.py's state file, the twins; the start lets the fluxcord group read it (640) |
 
     sysrc -j fluxcord fluxcord_link_enable=YES
     service -j fluxcord fluxcord_link start

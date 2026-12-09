@@ -27,10 +27,11 @@ async function check(name, fn) {
   }
 }
 
-function world() {
+function world(onLink) {
   const store = new LinkStore(path.join(dir, `links-${Math.random()}.json`));
   const codes = new Codes();
-  return { store, codes, handle: makeHandler({ store, codes, bots }) };
+  const lines = [];
+  return { store, codes, lines, handle: makeHandler({ store, codes, bots, onLink, log: l => lines.push(l) }) };
 }
 
 // a message, and what the bot sent: dms (to its author) and replies (where it was sent)
@@ -110,6 +111,26 @@ await check("a code from the channel form, sent back by DM on the other side, li
   await handle("fluxer", back);
   assert.match(back.sent.replies[0], /^Linked: this Fluxer account, @user999, and the Discord account @user111/);
   assert.equal(store.find("discord", "111").fluxer, "999");
+});
+
+await check("a link made runs the role sync on the pair; its failure is said and the link stays", async () => {
+  const seen = [];
+  const { handle, store, lines } = world(async (d, f) => {
+    seen.push([d, f]);
+    throw new Error("Missing Access");
+  });
+  const asked = msg({ id: "111", content: "link", guild: null });
+  await handle("discord", asked);
+  const wrong = msg({ id: "999", content: "ZZZZZZZZ", guild: null });
+  await handle("fluxer", wrong);
+  assert.deepEqual(seen, []);
+  const code = asked.sent.dms[0].match(/code: ([A-Z2-9]{8})/)[1];
+  const back = msg({ id: "999", content: code, guild: null });
+  await handle("fluxer", back);
+  assert.deepEqual(seen, [["111", "999"]]);
+  assert.match(back.sent.replies[0], /^Linked:/);
+  assert.equal(store.find("discord", "111").fluxer, "999");
+  assert.ok(lines.includes("roles after linking discord 111 and fluxer 999 failed: Missing Access"), lines.join("\n"));
 });
 
 await check("whois, unlink and help in the mention form", async () => {

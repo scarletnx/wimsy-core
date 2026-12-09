@@ -82,8 +82,8 @@ check "a first install ends well" '[ $status = 0 ] && grep -q "bridge: Fluxcord 
 check "its files, the pin and config.js" '[ -f "$r/usr/local/fluxcord/index.js" ] && [ "$(cat "$r/usr/local/fluxcord/.commit")" = "$pin" ] && cmp -s "$r/usr/local/fluxcord/config.js" "$here/config.js"'
 check "no .new left" '[ ! -e "$r/usr/local/fluxcord.new" ]'
 check "both rc scripts" '[ -x "$r/usr/local/etc/rc.d/fluxcord" ] && [ -x "$r/usr/local/etc/rc.d/fluxcord_link" ]'
-check "the account links beside it" '[ -f "$r/usr/local/fluxcord/wimsy/links.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/service.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/bridged.mjs" ]'
-check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-patches.mjs ." "$t/log"'
+check "the account links beside it" '[ -f "$r/usr/local/fluxcord/wimsy/links.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/service.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/bridged.mjs" ] && [ -f "$r/usr/local/fluxcord/wimsy/roles.mjs" ]'
+check "our tests run on the new tree before it takes the place" 'grep -q "bridge: sh -c cd /usr/local/fluxcord.new && node wimsy/test-links.mjs && node wimsy/test-commands.mjs && node wimsy/test-bridged.mjs && node wimsy/test-roles.mjs && node wimsy/test-patches.mjs ." "$t/log"'
 check "the lookup's secret made, 64 hex digits, 600, the user its owner" 'grep -Eqx "[0-9a-f]{64}" "$r/usr/local/etc/fluxcord-link.secret" && [ "$(stat -c %a "$r/usr/local/etc/fluxcord-link.secret" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord-link.secret")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord-link.secret" "$t/log"'
 secret=$(cat "$r/usr/local/etc/fluxcord-link.secret")
 check "the env file from the sample, 600, the user its owner" '[ "$(stat -c %a "$r/usr/local/etc/fluxcord.env" 2> /dev/null || stat -f %Lp "$r/usr/local/etc/fluxcord.env")" = 600 ] && grep -q "bridge: chown fluxcord:fluxcord /usr/local/etc/fluxcord.env" "$t/log"'
