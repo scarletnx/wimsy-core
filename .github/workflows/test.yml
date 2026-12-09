@@ -1,6 +1,6 @@
 name: Tests
 
-# ReiWimsy's tests (no Discord, no network, no Concord), AccordWimsy's (libcurl's headers, no network), Tracer's (SQLite
+# ReiWimsy's tests (no Discord, no network, no Concord), AccordWimsy's (libcurl, a server of its own on 127.0.0.1), Tracer's (SQLite
 # and libarchive, no network), chatbackup's (a fake Discord and Fluxer on 127.0.0.1) and the docs' check, on each pull request and each push to main; and the bots built with
 # Concord, against a fake Discord whose gateway dies under them
 on:

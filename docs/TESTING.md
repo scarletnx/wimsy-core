@@ -61,6 +61,9 @@ matched by issue, author and time; the next pass writing only what the migration
 the grace and moved with its head, GitHub's texts alone on an edit, a fork's closed pull request left closed; a second
 migration and an adoption refused); a Forgejo whose numbers differ; and the program's lock and usage.
 
+`accordwimsy/tests/test_http.c`, against a server of its own on 127.0.0.1: a release's file uploaded through libcurl
+under the name it is given, not the name of the file on disk (`release.part`).
+
 ## Tracer
 
 `tracer/tests/test_tracer.c`, no Concord and no libcurl, through a fake download into a database and a site in a
