@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+# OpenRC service for Gentoo Linux (zero standby node)
+
+name="wimsy"
+description="Wimsy unified bot, status, MCP, sync, and IRC bridge"
+command="/usr/local/bin/wimsy"
+command_args="run"
+command_user="wimsy:wimsy"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/wimsy.log"
+error_log="/var/log/wimsy.log"
+
+depend() {
+	need net
+}
+
+start_pre() {
+	if [ -r /etc/wimsy.env ]; then
+		set -a
+		. /etc/wimsy.env
+		set +a
+	fi
+}
