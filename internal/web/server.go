@@ -13,16 +13,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scarletnx/wimsy-core/internal/ci"
 	"github.com/scarletnx/wimsy-core/internal/config"
 	"github.com/scarletnx/wimsy-core/internal/ha"
 	"github.com/scarletnx/wimsy-core/internal/store"
 )
 
-// Server serves the ScarletNX status page, Tracer reports UI, HTTP MCP server, and HA snapshot endpoint.
+// Server serves the ScarletNX status page, Tracer reports UI, HTTP MCP server, CI webhooks, and HA snapshot endpoint.
 type Server struct {
 	cfg   *config.Config
 	store *store.Store
 	ha    *ha.Coordinator
+	ci    *ci.Service
 	mux   *http.ServeMux
 }
 
@@ -36,6 +38,9 @@ func New(cfg *config.Config, st *store.Store, coord *ha.Coordinator) *Server {
 	s.routes()
 	return s
 }
+
+// SetCI attaches the CI dispatch service for POST /webhooks/ci and MCP CI tools.
+func (s *Server) SetCI(svc *ci.Service) { s.ci = svc }
 
 func (s *Server) Handler() http.Handler { return s.mux }
 
@@ -69,8 +74,55 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /reports/{id}", s.handleReportDetail)
 	s.mux.HandleFunc("GET /mcp/docs", s.handleMCPDocs)
 	s.mux.HandleFunc("POST /mcp", s.handleMCP)
+	s.mux.HandleFunc("POST /webhooks/ci", s.handleCIWebhook)
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /internal/ha/snapshot", s.handleHASnapshot)
+}
+
+func (s *Server) handleCIWebhook(w http.ResponseWriter, r *http.Request) {
+	if s.ci == nil {
+		http.Error(w, "CI service not enabled", http.StatusNotFound)
+		return
+	}
+	if !s.ha.IsActive() {
+		http.Error(w, "node is in standby", http.StatusServiceUnavailable)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	if err != nil {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	sourceForge := "github"
+	event := strings.TrimSpace(r.Header.Get("X-GitHub-Event"))
+	sig := r.Header.Get("X-Hub-Signature-256")
+	if event == "" {
+		sourceForge = "forgejo"
+		event = strings.TrimSpace(r.Header.Get("X-Forgejo-Event"))
+		if event == "" {
+			event = strings.TrimSpace(r.Header.Get("X-Gitea-Event"))
+		}
+		if fSig := r.Header.Get("X-Forgejo-Signature"); fSig != "" {
+			sig = fSig
+		} else if gSig := r.Header.Get("X-Gitea-Signature"); gSig != "" {
+			sig = gSig
+		}
+	}
+	if event == "" {
+		http.Error(w, "missing X-GitHub-Event or X-Forgejo-Event header", http.StatusBadRequest)
+		return
+	}
+	if s.cfg.CIWebhookSecret != "" && !ci.VerifyWebhookSignature(s.cfg.CIWebhookSecret, body, sig) {
+		http.Error(w, "invalid webhook signature", http.StatusUnauthorized)
+		return
+	}
+	res, err := s.ci.HandleWebhook(r.Context(), sourceForge, event, body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(res)
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
@@ -335,6 +387,37 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 						"description": "List GitHub repositories and Discord channel bindings currently tracked by Wimsy.",
 						"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 					},
+					{
+						"name":        "ci_dispatch",
+						"description": "Dispatch a CI build via Wimsy (defaults to scarletnx/xspe, GitHub Actions, GitHub Releases; Forgejo/LAN configurable).",
+						"inputSchema": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"repo":       map[string]any{"type": "string", "description": "Source repo owner/name (default: channel default or scarletnx/xspe)"},
+								"ref":        map[string]any{"type": "string", "description": "Git ref or SHA (default: main)"},
+								"build_id":   map[string]any{"type": "string", "description": "pull_request, main, nightly, tag, manual, or test"},
+								"targets":    map[string]any{"type": "string", "description": "Optional comma-separated targets"},
+								"backend":    map[string]any{"type": "string", "description": "github (default), forgejo, or lan"},
+								"channel_id": map[string]any{"type": "string", "description": "Optional channel ID for live card and default repo lookup"},
+							},
+						},
+					},
+					{
+						"name":        "ci_jobs",
+						"description": "List recent CI jobs dispatched by Wimsy.",
+						"inputSchema": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"repo":  map[string]any{"type": "string", "description": "Optional owner/name filter"},
+								"limit": map[string]any{"type": "integer", "description": "Max jobs (default 20)"},
+							},
+						},
+					},
+					{
+						"name":        "ci_pipelines",
+						"description": "List configured CI dispatch pipelines and per-person ACLs.",
+						"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+					},
 				},
 			},
 		})
@@ -406,6 +489,50 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 			return nil, err
 		}
 		return map[string]any{"repos": repos, "bindings": binds}, nil
+	case "ci_dispatch":
+		if s.ci == nil {
+			return nil, fmt.Errorf("CI dispatch service is not enabled")
+		}
+		repoQ, _ := args["repo"].(string)
+		chID, _ := args["channel_id"].(string)
+		ref, _ := args["ref"].(string)
+		buildID, _ := args["build_id"].(string)
+		targetsRaw, _ := args["targets"].(string)
+		backend, _ := args["backend"].(string)
+		var targets []string
+		for _, t := range strings.Split(targetsRaw, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				targets = append(targets, t)
+			}
+		}
+		job, created, err := s.ci.Dispatch(ctx, ci.DispatchRequest{
+			BuildID:     buildID,
+			SourceRepo:  s.ci.ResolveDefaultRepo(ctx, repoQ, chID),
+			Ref:         ref,
+			Targets:     targets,
+			Backend:     backend,
+			TriggeredBy: "mcp",
+			Platform:    "mcp",
+			ChannelID:   chID,
+			ForceNew:    true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"created": created, "job": job}, nil
+	case "ci_jobs":
+		repoQ, _ := args["repo"].(string)
+		return s.store.ListCIJobs(ctx, repoQ, intArg(args, "limit", 20))
+	case "ci_pipelines":
+		pipes, err := s.store.ListCIPipelines(ctx)
+		if err != nil {
+			return nil, err
+		}
+		acl, err := s.store.ListCIACL(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"pipelines": pipes, "acl": acl, "owner_id": s.cfg.OwnerID}, nil
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
@@ -426,6 +553,9 @@ a{color:#7cc4ff} pre{background:#1b1b1b;padding:1rem;border-radius:6px;overflow:
   <li><code>search_reports(query, limit?)</code> — search reports by keyword</li>
   <li><code>get_status()</code> — live ScarletNX status checks and HA node state</li>
   <li><code>list_repos()</code> — tracked GitHub repos and Discord channel bindings</li>
+  <li><code>ci_dispatch(repo?, ref?, build_id?, targets?, backend?, channel_id?)</code> — dispatch a CI build (RFC 0004)</li>
+  <li><code>ci_jobs(repo?, limit?)</code> — list recent CI jobs and statuses</li>
+  <li><code>ci_pipelines()</code> — list configured CI pipelines and per-person ACLs</li>
 </ul>
 <h2>Quick Test</h2>
 <pre>curl -s -X POST http://127.0.0.1:8080/mcp \

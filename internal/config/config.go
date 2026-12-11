@@ -33,10 +33,25 @@ type Config struct {
 	// Secrets
 	DiscordToken   string
 	DiscordGuildID string // Optional: register slash commands instantly in one guild
+	OwnerID        string // Primary owner user ID (default DraVee: 464275051307335700); always authorized
 	AdminRoleIDs   []string
 	GitHubToken    string
 	ForgejoTargets []ForgejoTarget
 	MCPToken       string // Optional bearer token for /mcp
+
+	// CI Dispatch (RFC 0004: GitHub Actions + GitHub Releases defaults, Forgejo/LAN/B2 pluggable)
+	CIWebhookSecret       string
+	CIDefaultBackend      string // "github" (default), "forgejo", "lan"
+	CIDefaultArtifactHost string // "github" (default), "forgejo", "b2"
+	CIDefaultWorkflowRepo string // Optional central workflow repo (e.g. scarletnx/ci-workflows); empty = source repo
+	CIDefaultWorkflowFile string // Default workflow filename for workflow_dispatch (default dispatch-build.yml)
+	CIDefaultRepo         string // Default repository for CI commands (default scarletnx/xspe)
+
+	// Patch-less Native Fluxer Transport (commands + failover when Discord is offline)
+	FluxerToken      string
+	FluxerAPIBaseURL string // Default https://fluxer.com/api/v1
+	FluxerOwnerID    string // Optional Fluxer user ID auto-linked to OwnerID
+	FluxerPrefix     string // Prefix for Fluxer text commands (default !wimsy)
 
 	// Active-Standby HA (devola = primary, zero = standby)
 	HARole           string // "standalone", "primary", "standby"
@@ -74,11 +89,22 @@ func Load() (*Config, error) {
 		PublicURL:        strings.TrimRight(envOr("WIMSY_PUBLIC_URL", "http://127.0.0.1:8080"), "/"),
 		DBPath:           envOr("WIMSY_DB_PATH", "./wimsy.db"),
 		DataDir:          envOr("WIMSY_DATA_DIR", "./data"),
-		DiscordToken:     strings.TrimSpace(os.Getenv("WIMSY_DISCORD_TOKEN")),
-		DiscordGuildID:   strings.TrimSpace(os.Getenv("WIMSY_DISCORD_GUILD_ID")),
-		AdminRoleIDs:     splitCSV(os.Getenv("WIMSY_ADMIN_ROLE_IDS")),
-		GitHubToken:      strings.TrimSpace(os.Getenv("WIMSY_GITHUB_TOKEN")),
-		MCPToken:         strings.TrimSpace(os.Getenv("WIMSY_MCP_TOKEN")),
+		DiscordToken:          strings.TrimSpace(os.Getenv("WIMSY_DISCORD_TOKEN")),
+		DiscordGuildID:        strings.TrimSpace(os.Getenv("WIMSY_DISCORD_GUILD_ID")),
+		OwnerID:               envOr("WIMSY_OWNER_ID", "464275051307335700"),
+		AdminRoleIDs:          splitCSV(os.Getenv("WIMSY_ADMIN_ROLE_IDS")),
+		GitHubToken:           strings.TrimSpace(os.Getenv("WIMSY_GITHUB_TOKEN")),
+		MCPToken:              strings.TrimSpace(os.Getenv("WIMSY_MCP_TOKEN")),
+		CIWebhookSecret:       strings.TrimSpace(os.Getenv("WIMSY_CI_WEBHOOK_SECRET")),
+		CIDefaultBackend:      strings.ToLower(envOr("WIMSY_CI_DEFAULT_BACKEND", "github")),
+		CIDefaultArtifactHost: strings.ToLower(envOr("WIMSY_CI_DEFAULT_ARTIFACT_HOST", "github")),
+		CIDefaultWorkflowRepo: strings.TrimSpace(os.Getenv("WIMSY_CI_WORKFLOW_REPO")),
+		CIDefaultWorkflowFile: envOr("WIMSY_CI_WORKFLOW_FILE", "dispatch-build.yml"),
+		CIDefaultRepo:         strings.ToLower(envOr("WIMSY_CI_DEFAULT_REPO", "scarletnx/xspe")),
+		FluxerToken:           strings.TrimSpace(os.Getenv("WIMSY_FLUXER_TOKEN")),
+		FluxerAPIBaseURL:      strings.TrimRight(envOr("WIMSY_FLUXER_API", "https://fluxer.com/api/v1"), "/"),
+		FluxerOwnerID:         strings.TrimSpace(os.Getenv("WIMSY_FLUXER_OWNER_ID")),
+		FluxerPrefix:          envOr("WIMSY_FLUXER_PREFIX", "!wimsy"),
 		HARole:           strings.ToLower(envOr("WIMSY_HA_ROLE", "standalone")),
 		HAPrimaryURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("WIMSY_HA_PRIMARY_URL")), "/"),
 		HASharedSecret:   strings.TrimSpace(os.Getenv("WIMSY_HA_SHARED_SECRET")),
@@ -113,6 +139,16 @@ func Load() (*Config, error) {
 	}
 	if (cfg.HARole == "primary" || cfg.HARole == "standby") && cfg.HASharedSecret == "" {
 		return nil, fmt.Errorf("WIMSY_HA_SHARED_SECRET is required for primary/standby HA mode")
+	}
+	switch cfg.CIDefaultBackend {
+	case "github", "forgejo", "lan":
+	default:
+		return nil, fmt.Errorf("invalid WIMSY_CI_DEFAULT_BACKEND %q (want github, forgejo, or lan)", cfg.CIDefaultBackend)
+	}
+	switch cfg.CIDefaultArtifactHost {
+	case "github", "forgejo", "b2":
+	default:
+		return nil, fmt.Errorf("invalid WIMSY_CI_DEFAULT_ARTIFACT_HOST %q (want github, forgejo, or b2)", cfg.CIDefaultArtifactHost)
 	}
 
 	return cfg, nil

@@ -21,11 +21,12 @@ const (
 	BindTracerAuto   = "tracer_auto"   // Auto-ingest log attachments as Tracer reports
 	BindIRCBridge    = "irc_bridge"    // Bidirectional IRC bridge (extra = "#irc-channel")
 	BindStatusAlerts = "status_alerts" // Post ScarletNX & infra status alerts here
+	BindCIBuilds     = "ci_builds"     // Live CI dispatch & build status cards for repo
 )
 
 // ValidBindKinds lists all supported channel binding kinds.
 var ValidBindKinds = []string{
-	BindPRs, BindIssues, BindNightly, BindAutolink, BindTracerAuto, BindIRCBridge, BindStatusAlerts,
+	BindPRs, BindIssues, BindNightly, BindAutolink, BindTracerAuto, BindIRCBridge, BindStatusAlerts, BindCIBuilds,
 }
 
 // DefaultCommands lists all configurable commands with default enabled state.
@@ -38,6 +39,7 @@ var DefaultCommands = []string{
 	"status",
 	"sync",
 	"irc",
+	"ci",
 }
 
 type Repo struct {
@@ -113,12 +115,15 @@ type SyncMap struct {
 
 // Snapshot is exported by primary and imported by standby for Active-Standby HA.
 type Snapshot struct {
-	ExportedAt time.Time        `json:"exported_at"`
-	NodeName   string           `json:"node_name"`
-	Repos      []Repo           `json:"repos"`
-	Bindings   []ChannelBinding `json:"bindings"`
-	Commands   []CommandToggle  `json:"commands"`
-	Statuses   []StatusTarget   `json:"statuses"`
+	ExportedAt   time.Time        `json:"exported_at"`
+	NodeName     string           `json:"node_name"`
+	Repos        []Repo           `json:"repos"`
+	Bindings     []ChannelBinding `json:"bindings"`
+	Commands     []CommandToggle  `json:"commands"`
+	Statuses     []StatusTarget   `json:"statuses"`
+	CIPipelines  []CIPipeline     `json:"ci_pipelines,omitempty"`
+	CIACL        []CIACLEntry     `json:"ci_acl,omitempty"`
+	AccountLinks []AccountLink    `json:"account_links,omitempty"`
 }
 
 type Store struct {
@@ -221,6 +226,61 @@ CREATE TABLE IF NOT EXISTS sync_map (
 	forgejo_index INTEGER NOT NULL,
 	updated_hash TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY(target_name, repo_key, kind, github_number)
+);
+
+CREATE TABLE IF NOT EXISTS ci_pipelines (
+	name TEXT PRIMARY KEY,
+	source_forge TEXT NOT NULL DEFAULT 'github',
+	source_repo TEXT NOT NULL,
+	event_kind TEXT NOT NULL DEFAULT 'pull_request',
+	backend TEXT NOT NULL DEFAULT 'github',
+	target_repo TEXT NOT NULL,
+	workflow TEXT NOT NULL DEFAULT 'dispatch-build.yml',
+	dispatch_mode TEXT NOT NULL DEFAULT 'repository_dispatch',
+	default_targets TEXT NOT NULL DEFAULT '',
+	artifact_host TEXT NOT NULL DEFAULT 'github',
+	enabled INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ci_jobs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	idempotency_key TEXT NOT NULL UNIQUE,
+	pipeline_name TEXT NOT NULL DEFAULT '',
+	build_id TEXT NOT NULL,
+	source_forge TEXT NOT NULL DEFAULT 'github',
+	source_repo TEXT NOT NULL,
+	ref TEXT NOT NULL,
+	branch TEXT NOT NULL DEFAULT '',
+	pr_number INTEGER NOT NULL DEFAULT 0,
+	pr_title TEXT NOT NULL DEFAULT '',
+	backend TEXT NOT NULL DEFAULT 'github',
+	target_repo TEXT NOT NULL DEFAULT '',
+	targets TEXT NOT NULL DEFAULT '',
+	artifact_host TEXT NOT NULL DEFAULT 'github',
+	state TEXT NOT NULL DEFAULT 'queued',
+	run_id INTEGER NOT NULL DEFAULT 0,
+	run_url TEXT NOT NULL DEFAULT '',
+	release_url TEXT NOT NULL DEFAULT '',
+	triggered_by TEXT NOT NULL DEFAULT '',
+	platform TEXT NOT NULL DEFAULT '',
+	channel_id TEXT NOT NULL DEFAULT '',
+	message_id TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ci_acl (
+	user_id TEXT PRIMARY KEY,
+	display_name TEXT NOT NULL DEFAULT '',
+	granted_by TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_links (
+	fluxer_id TEXT PRIMARY KEY,
+	discord_id TEXT NOT NULL UNIQUE,
+	created_at TEXT NOT NULL
 );
 `
 	if _, err := s.db.Exec(schema); err != nil {
@@ -724,13 +784,28 @@ func (s *Store) ExportSnapshot(ctx context.Context, nodeName string) (*Snapshot,
 	if err != nil {
 		return nil, err
 	}
+	pipelines, err := s.ListCIPipelines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	acl, err := s.ListCIACL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.ListAccountLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return &Snapshot{
-		ExportedAt: time.Now().UTC(),
-		NodeName:   nodeName,
-		Repos:      repos,
-		Bindings:   bindings,
-		Commands:   cmds,
-		Statuses:   statuses,
+		ExportedAt:   time.Now().UTC(),
+		NodeName:     nodeName,
+		Repos:        repos,
+		Bindings:     bindings,
+		Commands:     cmds,
+		Statuses:     statuses,
+		CIPipelines:  pipelines,
+		CIACL:        acl,
+		AccountLinks: links,
 	}, nil
 }
 
@@ -807,6 +882,10 @@ func (s *Store) ImportSnapshot(ctx context.Context, snap *Snapshot) error {
 		if err != nil {
 			return err
 		}
+	}
+
+	if err := s.importCISnapshotTx(ctx, tx, snap); err != nil {
+		return err
 	}
 
 	return tx.Commit()

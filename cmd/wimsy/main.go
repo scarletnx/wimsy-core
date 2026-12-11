@@ -11,8 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scarletnx/wimsy-core/internal/ci"
 	"github.com/scarletnx/wimsy-core/internal/config"
 	"github.com/scarletnx/wimsy-core/internal/discord"
+	"github.com/scarletnx/wimsy-core/internal/fluxer"
 	"github.com/scarletnx/wimsy-core/internal/github"
 	"github.com/scarletnx/wimsy-core/internal/ha"
 	"github.com/scarletnx/wimsy-core/internal/irc"
@@ -22,7 +24,7 @@ import (
 	"github.com/scarletnx/wimsy-core/internal/web"
 )
 
-const version = "2.0.0-go"
+const version = "2.1.0-go"
 
 func main() {
 	cmd := "run"
@@ -69,6 +71,8 @@ func main() {
 
 	var (
 		bot       *discord.Bot
+		flx       *fluxer.Client
+		ciSvc     *ci.Service
 		ircBridge *irc.Bridge
 		activeMu  sync.Mutex
 		activeCtx context.Context
@@ -79,6 +83,9 @@ func main() {
 		if bot != nil {
 			bot.SendStatusAlert(ctx, tr)
 		}
+		if flx != nil {
+			sendFluxerStatusAlert(ctx, cfg, st, flx, tr)
+		}
 	})
 
 	startActive := func() {
@@ -88,8 +95,14 @@ func main() {
 			return
 		}
 		activeCtx, activeCan = context.WithCancel(ctx)
+		// Start Discord and Fluxer independently so Fluxer operates seamlessly if Discord is offline
 		if err := bot.Start(activeCtx); err != nil {
-			log.Printf("discord start error: %v", err)
+			log.Printf("discord start error (continuing with Fluxer/web): %v", err)
+		}
+		if flx != nil {
+			if err := flx.Start(activeCtx); err != nil {
+				log.Printf("fluxer start error: %v", err)
+			}
 		}
 		if ircBridge != nil {
 			ircBridge.Start(activeCtx)
@@ -124,6 +137,9 @@ func main() {
 		if bot != nil {
 			bot.Stop()
 		}
+		if flx != nil {
+			flx.Stop()
+		}
 		if ircBridge != nil {
 			ircBridge.Stop()
 		}
@@ -137,7 +153,18 @@ func main() {
 		}
 	})
 
+	ciSvc = ci.New(cfg, st, gh)
+	ciSvc.SeedDefaults(ctx)
+
 	bot = discord.New(cfg, st, gh, sy, mon, coord)
+	bot.SetCI(ciSvc)
+
+	flx = fluxer.New(cfg.FluxerAPIBaseURL, cfg.FluxerToken)
+	flx.OnMessage(func(c context.Context, msg fluxer.Message) {
+		handleFluxerMessage(c, cfg, st, gh, sy, bot, ciSvc, flx, msg)
+	})
+	ciSvc.SetCardPoster(&multiCardPoster{discord: bot, fluxer: flx})
+
 	ircBridge = irc.New(cfg, st, func(c context.Context, ch, nick, msg string) {
 		bot.ForwardFromIRC(c, ch, nick, msg)
 	})
@@ -165,7 +192,9 @@ func main() {
 	}
 
 	srv := web.New(cfg, st, coord)
-	log.Printf("wimsy %s listening on %s (node=%s role=%s active=%v)", version, cfg.ListenAddr, cfg.NodeName, cfg.HARole, coord.IsActive())
+	srv.SetCI(ciSvc)
+	log.Printf("wimsy %s listening on %s (node=%s role=%s active=%v fluxer=%v ci_backend=%s)",
+		version, cfg.ListenAddr, cfg.NodeName, cfg.HARole, coord.IsActive(), cfg.FluxerToken != "", cfg.CIDefaultBackend)
 	if err := srv.ListenAndServe(ctx); err != nil {
 		log.Fatalf("web server error: %v", err)
 	}
