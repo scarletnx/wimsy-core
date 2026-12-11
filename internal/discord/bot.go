@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/scarletnx/wimsy-core/internal/ci"
 	"github.com/scarletnx/wimsy-core/internal/config"
 	"github.com/scarletnx/wimsy-core/internal/github"
 	"github.com/scarletnx/wimsy-core/internal/ha"
@@ -27,7 +28,7 @@ type IRCForwarder interface {
 	SendToIRC(ircChannel, author, text string) error
 }
 
-// Bot wraps discordgo with live slash-command config, auto-linking, live cards, Tracer ingestion, and status alerts.
+// Bot wraps discordgo with live slash-command config, CI dispatch, auto-linking, live cards, Tracer ingestion, and status alerts.
 type Bot struct {
 	cfg     *config.Config
 	store   *store.Store
@@ -36,6 +37,7 @@ type Bot struct {
 	monitor *status.Monitor
 	ha      *ha.Coordinator
 	irc     IRCForwarder
+	ci      *ci.Service
 
 	mu      sync.Mutex
 	session *discordgo.Session
@@ -57,6 +59,60 @@ func (b *Bot) SetIRCForwarder(f IRCForwarder) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.irc = f
+}
+
+func (b *Bot) SetCI(svc *ci.Service) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ci = svc
+}
+
+// IsConnected reports whether the Discord gateway session is currently open.
+func (b *Bot) IsConnected() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.session != nil
+}
+
+// PostCICard posts a live CI build embed to a Discord channel.
+func (b *Bot) PostCICard(_ context.Context, channelID string, card ci.Card) (string, error) {
+	b.mu.Lock()
+	dg := b.session
+	b.mu.Unlock()
+	if dg == nil {
+		return "", fmt.Errorf("discord session not connected")
+	}
+	msg, err := dg.ChannelMessageSendEmbed(channelID, ciCardToDiscordEmbed(card))
+	if err != nil {
+		return "", err
+	}
+	return msg.ID, nil
+}
+
+// EditCICard updates an existing Discord CI build embed in place.
+func (b *Bot) EditCICard(_ context.Context, channelID, messageID string, card ci.Card) error {
+	b.mu.Lock()
+	dg := b.session
+	b.mu.Unlock()
+	if dg == nil {
+		return fmt.Errorf("discord session not connected")
+	}
+	_, err := dg.ChannelMessageEditEmbed(channelID, messageID, ciCardToDiscordEmbed(card))
+	return err
+}
+
+func ciCardToDiscordEmbed(card ci.Card) *discordgo.MessageEmbed {
+	e := &discordgo.MessageEmbed{
+		Title:       card.Title,
+		Description: card.Description,
+		URL:         card.URL,
+		Color:       card.Color,
+		Timestamp:   card.Timestamp,
+	}
+	if card.Footer != "" {
+		e.Footer = &discordgo.MessageEmbedFooter{Text: card.Footer}
+	}
+	return e
 }
 
 // Start opens the Discord gateway session and registers `/wimsy` slash commands.
@@ -173,11 +229,9 @@ func (b *Bot) ForwardFromIRC(ctx context.Context, ircChannel, nick, text string)
 }
 
 func (b *Bot) registerCommands(dg *discordgo.Session) error {
-	var adminPerm int64 = discordgo.PermissionManageServer
 	cmd := &discordgo.ApplicationCommand{
-		Name:                     "wimsy",
-		Description:              "Configure and inspect Wimsy repos, channels, commands, status, and sync",
-		DefaultMemberPermissions: &adminPerm,
+		Name:        "wimsy",
+		Description: "Configure and inspect Wimsy repos, channels, commands, CI dispatch, status, and sync",
 		Options: []*discordgo.ApplicationCommandOption{
 			{
 				Type:        discordgo.ApplicationCommandOptionSubCommand,
@@ -233,6 +287,7 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 									{Name: "Auto-ingest Tracer logs (tracer_auto)", Value: store.BindTracerAuto},
 									{Name: "IRC bridge (irc_bridge)", Value: store.BindIRCBridge},
 									{Name: "Status outage alerts (status_alerts)", Value: store.BindStatusAlerts},
+									{Name: "Live CI build cards (ci_builds)", Value: store.BindCIBuilds},
 								},
 							},
 							{Type: discordgo.ApplicationCommandOptionString, Name: "repo", Description: "Repository (owner/name or alias, e.g. xspe)", Required: false},
@@ -261,7 +316,7 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 						Name:        "set",
 						Description: "Enable or disable a command/module",
 						Options: []*discordgo.ApplicationCommandOption{
-							{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Command name (autolink, nightly, release, cards, tracer, status, sync, irc)", Required: true},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Command name (autolink, nightly, release, cards, tracer, status, sync, irc, ci)", Required: true},
 							{Type: discordgo.ApplicationCommandOptionBoolean, Name: "enabled", Description: "true to enable, false to disable", Required: true},
 						},
 					},
@@ -301,6 +356,118 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 				Name:        "sync",
 				Description: "Trigger immediate GitHub -> Forgejo sync (git + issues + PRs)",
 			},
+			{
+				Type:        discordgo.ApplicationCommandOptionSubCommandGroup,
+				Name:        "ci",
+				Description: "Dispatch, inspect, and configure CI builds (owner default; per-person ACL)",
+				Options: []*discordgo.ApplicationCommandOption{
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "status",
+						Description: "Show recent CI jobs and statuses",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "repo", Description: "Filter by repo (owner/name or alias)", Required: false},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "run",
+						Description: "Dispatch a CI build (defaults to scarletnx/xspe in default CI channels, GitHub Actions)",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "repo", Description: "Source repo (default: channel default or scarletnx/xspe)", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "ref", Description: "Branch, tag, or commit SHA (default: main)", Required: false},
+							{
+								Type:        discordgo.ApplicationCommandOptionString,
+								Name:        "build_id",
+								Description: "Build type (default: manual)",
+								Required:    false,
+								Choices: []*discordgo.ApplicationCommandOptionChoice{
+									{Name: "manual", Value: "manual"},
+									{Name: "pull_request", Value: "pull_request"},
+									{Name: "main", Value: "main"},
+									{Name: "nightly", Value: "nightly"},
+									{Name: "tag", Value: "tag"},
+									{Name: "test", Value: "test"},
+								},
+							},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "targets", Description: "Comma-separated target subset (e.g. linux-x64,android-a64)", Required: false},
+							{
+								Type:        discordgo.ApplicationCommandOptionString,
+								Name:        "backend",
+								Description: "CI backend (default: github)",
+								Required:    false,
+								Choices: []*discordgo.ApplicationCommandOptionChoice{
+									{Name: "GitHub Actions (github)", Value: "github"},
+									{Name: "Forgejo Actions (forgejo)", Value: "forgejo"},
+									{Name: "Self-hosted LAN runners (lan)", Value: "lan"},
+								},
+							},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "cancel",
+						Description: "Cancel an in-flight CI job by numeric ID",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionInteger, Name: "job_id", Description: "CI job numeric ID", Required: true},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "allow",
+						Description: "Owner only: grant one person CI access by user ID",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "user_id", Description: "Discord or Fluxer numeric user ID", Required: true},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "note", Description: "Optional label/name", Required: false},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "revoke",
+						Description: "Owner only: revoke one person's CI access by user ID",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "user_id", Description: "Discord or Fluxer numeric user ID", Required: true},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "pipeline-add",
+						Description: "Owner only: add or update a CI webhook dispatch pipeline",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Pipeline name (e.g. xspe-pr)", Required: true},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "repo", Description: "Source repo owner/name", Required: true},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "target_repo", Description: "Workflow repo owner/name (default: source repo)", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "event", Description: "Event kind: pull_request, main, tag, any", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "backend", Description: "github (default), forgejo, or lan", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "workflow", Description: "Workflow filename (default: dispatch-build.yml)", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "targets", Description: "Default comma-separated targets", Required: false},
+							{Type: discordgo.ApplicationCommandOptionString, Name: "artifacts", Description: "Artifact host: github (default), forgejo, b2", Required: false},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "pipeline-remove",
+						Description: "Owner only: remove a CI dispatch pipeline",
+						Options: []*discordgo.ApplicationCommandOption{
+							{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Pipeline name", Required: true},
+						},
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "config",
+						Description: "Show CI pipelines, per-person ACLs, and backend/artifact defaults",
+					},
+				},
+			},
+			{
+				Type:        discordgo.ApplicationCommandOptionSubCommand,
+				Name:        "link",
+				Description: "Owner only: link a Fluxer user ID to a Discord user ID for unified ACLs & failover",
+				Options: []*discordgo.ApplicationCommandOption{
+					{Type: discordgo.ApplicationCommandOptionString, Name: "fluxer_id", Description: "Fluxer numeric user ID", Required: true},
+					{Type: discordgo.ApplicationCommandOptionString, Name: "discord_id", Description: "Discord numeric user ID (default: yours)", Required: false},
+				},
+			},
 		},
 	}
 
@@ -327,10 +494,16 @@ func (b *Bot) onInteractionCreate(ctx context.Context, s *discordgo.Session, i *
 		})
 	}
 
+	actorID, actorName := interactionActor(i)
 	top := data.Options[0]
+	if top.Name != "ci" && top.Name != "status" && !b.isAdminOrOwner(ctx, i, actorID) {
+		reply(fmt.Sprintf("Only the owner (`%s`) or server managers can run `/wimsy %s`.", b.cfg.OwnerID, top.Name))
+		return
+	}
+
 	switch top.Name {
 	case "config":
-		reply(b.formatConfigSummary(ctx))
+		reply(b.FormatConfigSummary(ctx))
 
 	case "repo":
 		sub := top.Options[0]
@@ -437,7 +610,7 @@ func (b *Bot) onInteractionCreate(ctx context.Context, s *discordgo.Session, i *
 		opts := optionMap(sub.Options)
 		switch sub.Name {
 		case "show":
-			reply(b.formatStatusSummary(ctx))
+			reply(b.FormatStatusSummary(ctx))
 		case "add":
 			if err := b.store.UpsertStatusTarget(ctx, opts["name"].StringValue(), opts["url"].StringValue(), 200); err != nil {
 				reply("Error adding status target: " + err.Error())
@@ -464,10 +637,99 @@ func (b *Bot) onInteractionCreate(ctx context.Context, s *discordgo.Session, i *
 			sum := b.syncer.RunOnce(context.Background())
 			log.Printf("sync(manual): repos=%d issues=%d errs=%d", sum.ReposSynced, sum.IssuesSynced, len(sum.Errors))
 		}()
+
+	case "ci":
+		if b.ci == nil {
+			reply("CI dispatch service is not enabled on this node.")
+			return
+		}
+		if len(top.Options) == 0 {
+			reply("Specify a CI subcommand (`status`, `run`, `cancel`, `allow`, `revoke`, `pipeline-add`, `pipeline-remove`, `config`).")
+			return
+		}
+		sub := top.Options[0]
+		opts := optionMap(sub.Options)
+		cmdArgs := ci.CommandArgs{
+			Subcommand:   sub.Name,
+			ActorID:      actorID,
+			ActorName:    actorName,
+			Platform:     "discord",
+			ChannelID:    i.ChannelID,
+			Repo:         optStr(opts, "repo"),
+			Ref:          optStr(opts, "ref"),
+			BuildID:      optStr(opts, "build_id"),
+			Targets:      optStr(opts, "targets"),
+			Backend:      optStr(opts, "backend"),
+			ArtifactHost: optStr(opts, "artifacts"),
+			TargetRepo:   optStr(opts, "target_repo"),
+			Workflow:     optStr(opts, "workflow"),
+			PipelineName: optStr(opts, "name"),
+			EventKind:    optStr(opts, "event"),
+			UserID:       optStr(opts, "user_id"),
+			Note:         optStr(opts, "note"),
+		}
+		if v, ok := opts["job_id"]; ok {
+			cmdArgs.JobID = v.IntValue()
+		}
+		reply(b.ci.HandleCommand(ctx, cmdArgs))
+
+	case "link":
+		if b.ci == nil || !b.ci.IsOwner(ctx, actorID, "discord") {
+			reply(fmt.Sprintf("Only the owner (`%s`) can link Fluxer <-> Discord accounts.", b.cfg.OwnerID))
+			return
+		}
+		opts := optionMap(top.Options)
+		fluxID := optStr(opts, "fluxer_id")
+		discID := optStr(opts, "discord_id")
+		if discID == "" {
+			discID = actorID
+		}
+		if err := b.store.LinkAccount(ctx, fluxID, discID); err != nil {
+			reply("Error linking account: " + err.Error())
+			return
+		}
+		reply(fmt.Sprintf("Linked Fluxer `%s` <-> Discord `%s`.", fluxID, discID))
 	}
 }
 
-func (b *Bot) formatConfigSummary(ctx context.Context) string {
+func interactionActor(i *discordgo.InteractionCreate) (string, string) {
+	if i.Member != nil && i.Member.User != nil {
+		return i.Member.User.ID, i.Member.User.Username
+	}
+	if i.User != nil {
+		return i.User.ID, i.User.Username
+	}
+	return "", ""
+}
+
+func (b *Bot) isAdminOrOwner(ctx context.Context, i *discordgo.InteractionCreate, actorID string) bool {
+	if actorID != "" && actorID == b.cfg.OwnerID {
+		return true
+	}
+	if i.Member != nil && (i.Member.Permissions&discordgo.PermissionManageServer != 0 || i.Member.Permissions&discordgo.PermissionAdministrator != 0) {
+		return true
+	}
+	if i.Member != nil && len(b.cfg.AdminRoleIDs) > 0 {
+		for _, r := range i.Member.Roles {
+			for _, adm := range b.cfg.AdminRoleIDs {
+				if r == adm {
+					return true
+				}
+			}
+		}
+	}
+	_ = ctx
+	return false
+}
+
+func optStr(opts map[string]*discordgo.ApplicationCommandInteractionDataOption, key string) string {
+	if v, ok := opts[key]; ok {
+		return v.StringValue()
+	}
+	return ""
+}
+
+func (b *Bot) FormatConfigSummary(ctx context.Context) string {
 	var sb strings.Builder
 	st := b.ha.State()
 	sb.WriteString(fmt.Sprintf("**Wimsy Config** (node=`%s`, role=`%s`, active=`%v`)\n\n", st.NodeName, st.Role, st.Active))
@@ -511,7 +773,7 @@ func (b *Bot) formatConfigSummary(ctx context.Context) string {
 	return sb.String()
 }
 
-func (b *Bot) formatStatusSummary(ctx context.Context) string {
+func (b *Bot) FormatStatusSummary(ctx context.Context) string {
 	var sb strings.Builder
 	st := b.ha.State()
 	sb.WriteString(fmt.Sprintf("**ScarletNX Status** (node=`%s` role=`%s` active=`%v`)\n", st.NodeName, st.Role, st.Active))
@@ -561,8 +823,27 @@ func (b *Bot) onMessageCreate(ctx context.Context, s *discordgo.Session, m *disc
 		}
 	}
 
-	// 3. !nightly / !release bang commands
+	// 3. !wimsy ci ... / !nightly / !release bang commands
 	if !m.Author.Bot {
+		prefix := b.cfg.FluxerPrefix
+		if prefix == "" {
+			prefix = "!wimsy"
+		}
+		trimmed := strings.TrimSpace(m.Content)
+		if b.ci != nil && (strings.EqualFold(trimmed, prefix) || strings.HasPrefix(strings.ToLower(trimmed), strings.ToLower(prefix)+" ")) {
+			tokens := strings.Fields(trimmed)
+			if len(tokens) > 1 {
+				if args, ok := ci.ParseTextCommand(tokens[1:]); ok {
+					args.ActorID = m.Author.ID
+					args.ActorName = m.Author.Username
+					args.Platform = "discord"
+					args.ChannelID = m.ChannelID
+					out := b.ci.HandleCommand(ctx, args)
+					_, _ = s.ChannelMessageSendReply(m.ChannelID, out, m.Reference())
+					return
+				}
+			}
+		}
 		if cmd, repoQ, prNum := ParseBangCommand(m.Content); cmd != "" {
 			if ok, _ := b.store.IsCommandEnabled(ctx, cmd); ok {
 				b.handleBangCommand(ctx, s, m, cmd, repoQ, prNum)

@@ -71,6 +71,44 @@ func TestStoreCRUDAndSnapshot(t *testing.T) {
 		t.Fatalf("update status: %v", err)
 	}
 
+	// CI pipelines, per-person ACL, jobs, and Fluxer <-> Discord account links
+	if err := st.UpsertCIPipeline(ctx, CIPipeline{
+		Name:         "xspe-pr",
+		SourceForge:  "github",
+		SourceRepo:   "scarletnx/xspe",
+		EventKind:    "pull_request",
+		Backend:      "github",
+		TargetRepo:   "scarletnx/xspe",
+		ArtifactHost: "github",
+		Enabled:      true,
+	}); err != nil {
+		t.Fatalf("upsert ci pipeline: %v", err)
+	}
+	if err := st.AllowCIUser(ctx, "222222222222222222", "alice", "464275051307335700"); err != nil {
+		t.Fatalf("allow ci user: %v", err)
+	}
+	if err := st.LinkAccount(ctx, "999999999999999999", "464275051307335700"); err != nil {
+		t.Fatalf("link account: %v", err)
+	}
+	if _, created, err := st.CreateCIJob(ctx, CIJob{
+		IdempotencyKey: "k1",
+		BuildID:        "pull_request",
+		SourceRepo:     "scarletnx/xspe",
+		Ref:            "deadbeef",
+		Backend:        "github",
+	}); err != nil || !created {
+		t.Fatalf("create ci job 1: created=%v err=%v", created, err)
+	}
+	if _, created, err := st.CreateCIJob(ctx, CIJob{
+		IdempotencyKey: "k1",
+		BuildID:        "pull_request",
+		SourceRepo:     "scarletnx/xspe",
+		Ref:            "deadbeef",
+		Backend:        "github",
+	}); err != nil || created {
+		t.Fatalf("expected idempotent dedup on duplicate key: created=%v err=%v", created, err)
+	}
+
 	// HA Snapshot round-trip to a fresh standby store
 	snap, err := st.ExportSnapshot(ctx, "devola")
 	if err != nil {
@@ -94,5 +132,14 @@ func TestStoreCRUDAndSnapshot(t *testing.T) {
 	stTargets, _ := standby.ListStatusTargets(ctx)
 	if len(stTargets) != 1 || !stTargets[0].LastOK {
 		t.Fatalf("standby missing status targets: %+v", stTargets)
+	}
+	if ok, _ := standby.IsCIUserAllowed(ctx, "222222222222222222"); !ok {
+		t.Fatal("standby did not inherit per-person CI ACL")
+	}
+	if pipes, _ := standby.ListCIPipelines(ctx); len(pipes) != 1 || pipes[0].Name != "xspe-pr" {
+		t.Fatalf("standby missing CI pipelines: %+v", pipes)
+	}
+	if did, _ := standby.ResolveDiscordIDFromFluxer(ctx, "999999999999999999"); did != "464275051307335700" {
+		t.Fatalf("standby missing Fluxer->Discord link: got %q", did)
 	}
 }

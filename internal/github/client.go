@@ -2,6 +2,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -87,26 +88,47 @@ type RepoInfo struct {
 	DefaultBranch string `json:"default_branch"`
 }
 
-func (c *Client) getJSON(ctx context.Context, path string, dst any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
+func (c *Client) doJSON(ctx context.Context, method, path string, body any, dst any) (int, error) {
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, r)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "wimsy-go/2.0")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("github GET %s: status %d: %s", path, resp.StatusCode, strings.TrimSpace(string(body)))
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return resp.StatusCode, fmt.Errorf("github %s %s: status %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
-	return json.NewDecoder(resp.Body).Decode(dst)
+	if dst != nil && resp.StatusCode != http.StatusNoContent {
+		if err := json.NewDecoder(resp.Body).Decode(dst); err != nil && err != io.EOF {
+			return resp.StatusCode, err
+		}
+	}
+	return resp.StatusCode, nil
+}
+
+func (c *Client) getJSON(ctx context.Context, path string, dst any) error {
+	_, err := c.doJSON(ctx, http.MethodGet, path, nil, dst)
+	return err
 }
 
 func (c *Client) GetIssue(ctx context.Context, owner, repo string, number int) (*Issue, error) {
@@ -171,4 +193,47 @@ func (c *Client) ListOrgRepos(ctx context.Context, org string) ([]RepoInfo, erro
 		}
 	}
 	return all, nil
+}
+
+// RepositoryDispatch triggers a GitHub Actions repository_dispatch event (Eden-CI compatible).
+func (c *Client) RepositoryDispatch(ctx context.Context, owner, repo, eventType string, clientPayload any) error {
+	path := fmt.Sprintf("/repos/%s/%s/dispatches", url.PathEscape(owner), url.PathEscape(repo))
+	body := map[string]any{
+		"event_type":     eventType,
+		"client_payload": clientPayload,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, path, body, nil)
+	return err
+}
+
+// WorkflowDispatch triggers a GitHub Actions workflow_dispatch event on workflowFile at ref.
+func (c *Client) WorkflowDispatch(ctx context.Context, owner, repo, workflowFile, ref string, inputs map[string]string) error {
+	path := fmt.Sprintf("/repos/%s/%s/actions/workflows/%s/dispatches",
+		url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(workflowFile))
+	body := map[string]any{
+		"ref":    ref,
+		"inputs": inputs,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, path, body, nil)
+	return err
+}
+
+// CancelWorkflowRun requests cancellation of an in-flight GitHub Actions workflow run.
+func (c *Client) CancelWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	path := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/cancel", url.PathEscape(owner), url.PathEscape(repo), runID)
+	_, err := c.doJSON(ctx, http.MethodPost, path, nil, nil)
+	return err
+}
+
+// CreateCommitStatus posts a commit status to GitHub (state: pending, success, failure, error).
+func (c *Client) CreateCommitStatus(ctx context.Context, owner, repo, sha, state, targetURL, description, contextName string) error {
+	path := fmt.Sprintf("/repos/%s/%s/statuses/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
+	body := map[string]any{
+		"state":       state,
+		"target_url":  targetURL,
+		"description": description,
+		"context":     contextName,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, path, body, nil)
+	return err
 }

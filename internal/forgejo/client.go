@@ -161,3 +161,28 @@ func (c *Client) CreateComment(ctx context.Context, owner, repo string, index in
 	_, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/issues/%d/comments", url.PathEscape(owner), url.PathEscape(repo), index), sudoUser, payload, nil)
 	return err
 }
+
+// WorkflowDispatch triggers a Forgejo Actions workflow_dispatch event on workflowFile at ref.
+func (c *Client) WorkflowDispatch(ctx context.Context, owner, repo, workflowFile, ref string, inputs map[string]string) error {
+	path := fmt.Sprintf("/repos/%s/%s/actions/workflows/%s/dispatches",
+		url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(workflowFile))
+	payload := map[string]any{
+		"ref":    ref,
+		"inputs": inputs,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, path, "", payload, nil)
+	return err
+}
+
+// CreateCommitStatus posts a commit status to Forgejo (state: pending, success, failure, error).
+func (c *Client) CreateCommitStatus(ctx context.Context, owner, repo, sha, state, targetURL, description, contextName string) error {
+	path := fmt.Sprintf("/repos/%s/%s/statuses/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
+	payload := map[string]any{
+		"state":       state,
+		"target_url":  targetURL,
+		"description": description,
+		"context":     contextName,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, path, "", payload, nil)
+	return err
+}

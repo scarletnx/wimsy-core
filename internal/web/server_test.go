@@ -4,13 +4,18 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/scarletnx/wimsy-core/internal/ci"
 	"github.com/scarletnx/wimsy-core/internal/config"
+	"github.com/scarletnx/wimsy-core/internal/github"
 	"github.com/scarletnx/wimsy-core/internal/ha"
 	"github.com/scarletnx/wimsy-core/internal/store"
 	"github.com/scarletnx/wimsy-core/internal/web"
@@ -109,5 +114,87 @@ func TestWebStatusMCPAndHAFailover(t *testing.T) {
 	standbyCoord.StepStandby(ctx)
 	if !standbyCoord.IsActive() || !promoted {
 		t.Fatal("expected standby to promote to ACTIVE after 2 consecutive primary failures")
+	}
+}
+
+func TestCIWebhookHMACAndMCPDispatch(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	dispatched := 0
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/dispatches") {
+			dispatched++
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ghSrv.Close()
+
+	cfg := &config.Config{
+		NodeName:              "devola",
+		HARole:                "standalone",
+		OwnerID:               "464275051307335700",
+		CIWebhookSecret:       "wh-secret",
+		CIDefaultBackend:      "github",
+		CIDefaultArtifactHost: "github",
+		CIDefaultWorkflowFile: "dispatch-build.yml",
+		CIDefaultRepo:         "scarletnx/xspe",
+	}
+	gh := github.New("tok")
+	gh.BaseURL = ghSrv.URL
+	ciSvc := ci.New(cfg, st, gh)
+	_ = st.UpsertCIPipeline(ctx, store.CIPipeline{
+		Name: "xspe-pr", SourceForge: "github", SourceRepo: "scarletnx/xspe",
+		EventKind: "pull_request", Backend: "github", TargetRepo: "scarletnx/xspe", Enabled: true,
+	})
+
+	coord := ha.New(cfg, st, nil)
+	srv := web.New(cfg, st, coord)
+	srv.SetCI(ciSvc)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	payload := []byte(`{"action":"opened","number":9,"repository":{"full_name":"scarletnx/xspe"},"pull_request":{"number":9,"title":"ci test","head":{"sha":"1234567890abcdef","ref":"feat"}}}`)
+
+	// Bad HMAC rejected with 401
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/webhooks/ci", bytes.NewReader(payload))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	req.Header.Set("X-Hub-Signature-256", "sha256=bad")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on bad HMAC, got status=%v err=%v", resp, err)
+	}
+	resp.Body.Close()
+
+	// Valid HMAC dispatches
+	mac := hmac.New(sha256.New, []byte("wh-secret"))
+	mac.Write(payload)
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/ci", bytes.NewReader(payload))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on valid HMAC, got status=%v err=%v", resp, err)
+	}
+	resp.Body.Close()
+	if dispatched != 1 {
+		t.Fatalf("expected 1 webhook dispatch, got %d", dispatched)
+	}
+
+	// MCP ci_dispatch + ci_jobs
+	mcpBody := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ci_dispatch","arguments":{"ref":"main","channel_id":"1560798248484999310"}}}`
+	resp, err = http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("MCP ci_dispatch failed: err=%v status=%v", err, resp)
+	}
+	resp.Body.Close()
+	if dispatched != 2 {
+		t.Fatalf("expected 2 total dispatches after MCP ci_dispatch, got %d", dispatched)
 	}
 }
