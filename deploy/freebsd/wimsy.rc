@@ -1,0 +1,31 @@
+#!/bin/sh
+# PROVIDE: wimsy
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="wimsy"
+rcvar="wimsy_enable"
+
+load_rc_config $name
+: ${wimsy_enable:="NO"}
+: ${wimsy_user:="wimsy"}
+: ${wimsy_env:="/usr/local/etc/wimsy.env"}
+
+pidfile="/var/run/${name}.pid"
+command="/usr/sbin/daemon"
+procname="/usr/local/bin/wimsy"
+command_args="-P ${pidfile} -r -S -T ${name} ${procname} run"
+
+start_precmd="wimsy_precmd"
+
+wimsy_precmd() {
+	if [ -r "${wimsy_env}" ]; then
+		set -a
+		. "${wimsy_env}"
+		set +a
+	fi
+}
+
+run_rc_command "$1"

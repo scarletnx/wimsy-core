@@ -1,4 +1,0 @@
-# chatbackup's logs, rotated at 1024 KB: copy to /usr/local/etc/newsyslog.conf.d/chatbackup.conf
-# logfilename                        [owner:group]         mode count size when  flags
-/var/log/chatbackup/chatbackup.log   chatbackup:chatbackup 640  7     1024 *     JC
-/var/log/chatbackup/chatbackup.err   chatbackup:chatbackup 640  30    1024 *     JC

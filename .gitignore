@@ -1,2 +1,5 @@
-*.env
-packages/
+bin/
+*.db
+*.db-shm
+*.db-wal
+.env

@@ -1,4 +1,0 @@
-# chatbackup's pass every hour at 17 past, its output in /var/log/chatbackup: copy to /usr/local/etc/cron.d/chatbackup
-# once its env file is filled in. MAILTO="": no mail from cron, which would start a mailer in the jail.
-MAILTO=""
-17 * * * * chatbackup /usr/local/bin/chatbackup run >>/var/log/chatbackup/chatbackup.log 2>>/var/log/chatbackup/chatbackup.err
