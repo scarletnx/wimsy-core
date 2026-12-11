@@ -10,22 +10,17 @@ rcvar="wimsy_enable"
 
 load_rc_config $name
 : ${wimsy_enable:="NO"}
-: ${wimsy_user:="wimsy"}
-: ${wimsy_env:="/usr/local/etc/wimsy.env"}
+: ${wimsy_run_user:="reiwimsy"}
+: ${wimsy_env_file:="/usr/local/etc/wimsy.env"}
 
 pidfile="/var/run/${name}.pid"
 command="/usr/sbin/daemon"
-procname="/usr/local/bin/wimsy"
-command_args="-P ${pidfile} -r -S -T ${name} ${procname} run"
+command_args="-f -r -R 30 -S -T ${name} -u ${wimsy_run_user} -P ${pidfile} /usr/local/bin/wimsy run"
 
 start_precmd="wimsy_precmd"
 
 wimsy_precmd() {
-	if [ -r "${wimsy_env}" ]; then
-		set -a
-		. "${wimsy_env}"
-		set +a
-	fi
+	install -d -o "${wimsy_run_user}" -g "${wimsy_run_user}" -m 700 /var/db/wimsy
 }
 
 run_rc_command "$1"

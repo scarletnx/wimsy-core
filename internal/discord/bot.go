@@ -271,7 +271,7 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 					{
 						Type:        discordgo.ApplicationCommandOptionSubCommand,
 						Name:        "bind",
-						Description: "Enable a feature in a channel (prs, issues, nightly, autolink, tracer_auto, irc_bridge, status_alerts)",
+						Description: "Enable a feature in a channel (prs, issues, nightly, autolink, tracer, irc, status, ci_builds)",
 						Options: []*discordgo.ApplicationCommandOption{
 							{Type: discordgo.ApplicationCommandOptionChannel, Name: "channel", Description: "Target Discord channel", Required: true},
 							{
