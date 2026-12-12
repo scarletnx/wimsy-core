@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,6 +28,10 @@ const (
 
 	// GUILDS (1) | GUILD_MESSAGES (512) | DIRECT_MESSAGES (4096) | MESSAGE_CONTENT (32768)
 	gatewayIntents = 1 | (1 << 9) | (1 << 12) | (1 << 15)
+
+	defaultMinBackoff = time.Second
+	defaultMaxBackoff = 30 * time.Second
+	maxResumeFailures = 2
 )
 
 // User represents a Fluxer account.
@@ -104,12 +110,14 @@ type Client struct {
 	HTTP    *http.Client
 	Dialer  *websocket.Dialer
 
-	mu        sync.RWMutex
-	onMessage MessageHandler
-	selfUser  *User
-	connected atomic.Bool
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
+	mu         sync.RWMutex
+	onMessage  MessageHandler
+	selfUser   *User
+	connected  atomic.Bool
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
+	minBackoff time.Duration
+	maxBackoff time.Duration
 }
 
 // New creates a native Fluxer client. If apiBase is empty, DefaultAPIBase is used.
@@ -268,47 +276,142 @@ type gwFrame struct {
 	T  string          `json:"t,omitempty"`
 }
 
+type gatewayResult struct {
+	sessionID       string
+	resumeURL       string
+	seq             int64
+	established     bool
+	attemptedResume bool
+	resetSession    bool
+	invalidSession  bool
+	err             error
+}
+
+func jitteredBackoff(base time.Duration) time.Duration {
+	if base <= 0 {
+		return 0
+	}
+	span := base / 2
+	if span <= 0 {
+		return base
+	}
+	return base - span/2 + time.Duration(rand.Int64N(int64(span)+1))
+}
+
+func isNonResumableClose(err error) bool {
+	var ce *websocket.CloseError
+	if !errors.As(err, &ce) {
+		return false
+	}
+	switch ce.Code {
+	case 4003, // Not authenticated
+		4004, // Authentication failed
+		4005, // Already authenticated
+		4007, // Invalid seq
+		4009: // Session timed out
+		return true
+	}
+	return false
+}
+
 func (c *Client) gatewayLoop(ctx context.Context) {
-	backoff := time.Second
+	minB, maxB := c.minBackoff, c.maxBackoff
+	if minB <= 0 {
+		minB = defaultMinBackoff
+	}
+	if maxB <= 0 {
+		maxB = defaultMaxBackoff
+	}
+	backoff := minB
 	var sessionID, resumeURL string
 	var seq int64
+	resumeFailures := 0
 
 	for ctx.Err() == nil {
-		nextSession, nextResume, nextSeq, err := c.runOnce(ctx, sessionID, resumeURL, seq)
+		res := c.runOnce(ctx, sessionID, resumeURL, seq)
 		c.connected.Store(false)
-		if nextSession != "" {
-			sessionID = nextSession
-			resumeURL = nextResume
-			seq = nextSeq
-			backoff = time.Second
+
+		if res.established {
+			backoff = minB
+			resumeFailures = 0
 		}
+
+		switch {
+		case res.resetSession:
+			if sessionID != "" || resumeURL != "" || seq != 0 {
+				log.Printf("fluxer: clearing session state (%v); next reconnect will identify fresh", res.err)
+			}
+			sessionID = ""
+			resumeURL = ""
+			seq = 0
+			resumeFailures = 0
+		case res.attemptedResume && !res.established:
+			resumeFailures++
+			if resumeFailures >= maxResumeFailures {
+				log.Printf("fluxer: %d consecutive resume failures (%v); clearing session state for fresh identify", resumeFailures, res.err)
+				sessionID = ""
+				resumeURL = ""
+				seq = 0
+				resumeFailures = 0
+			} else {
+				sessionID = res.sessionID
+				resumeURL = res.resumeURL
+				seq = res.seq
+			}
+		default:
+			sessionID = res.sessionID
+			resumeURL = res.resumeURL
+			seq = res.seq
+		}
+
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil {
-			log.Printf("fluxer: gateway disconnected (%v); reconnecting in %s", err, backoff)
+
+		delay := jitteredBackoff(backoff)
+		if res.invalidSession {
+			invDelay := minB
+			if extra := 4 * minB; extra > 0 {
+				invDelay += time.Duration(rand.Int64N(int64(extra) + 1))
+			}
+			if invDelay > delay {
+				delay = invDelay
+			}
+		}
+
+		if res.err != nil {
+			log.Printf("fluxer: gateway disconnected (%v); reconnecting in %s", res.err, delay.Round(time.Millisecond))
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(backoff):
+		case <-time.After(delay):
 		}
-		if backoff < 30*time.Second {
+		if backoff < maxB {
 			backoff *= 2
-			if backoff > 30*time.Second {
-				backoff = 30 * time.Second
+			if backoff > maxB {
+				backoff = maxB
 			}
 		}
 	}
 }
 
-func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq int64) (string, string, int64, error) {
+func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq int64) gatewayResult {
+	attemptResume := sessionID != "" && seq > 0
+	established := false
+
 	gwURL := resumeURL
 	if gwURL == "" {
 		var err error
 		gwURL, err = c.GetGatewayBot(ctx)
 		if err != nil {
-			return "", "", 0, err
+			return gatewayResult{
+				sessionID:       sessionID,
+				resumeURL:       resumeURL,
+				seq:             seq,
+				attemptedResume: attemptResume,
+				err:             err,
+			}
 		}
 	}
 	if u, err := url.Parse(gwURL); err == nil && u.RawQuery == "" {
@@ -326,7 +429,14 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 	hdr := http.Header{"User-Agent": []string{userAgent}}
 	conn, _, err := dialer.DialContext(ctx, gwURL, hdr)
 	if err != nil {
-		return "", "", 0, err
+		// Drop a failing resume_gateway_url so the next attempt queries /gateway/bot fresh.
+		return gatewayResult{
+			sessionID:       sessionID,
+			resumeURL:       "",
+			seq:             seq,
+			attemptedResume: attemptResume,
+			err:             err,
+		}
 	}
 	defer conn.Close()
 
@@ -356,10 +466,21 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 	var hello gwFrame
 	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
 	if err := conn.ReadJSON(&hello); err != nil {
-		return sessionID, resumeURL, seq, fmt.Errorf("read hello: %w", err)
+		return gatewayResult{
+			sessionID:       sessionID,
+			resumeURL:       resumeURL,
+			seq:             seq,
+			attemptedResume: attemptResume,
+			resetSession:    isNonResumableClose(err),
+			err:             fmt.Errorf("read hello: %w", err),
+		}
 	}
 	if hello.Op != 10 {
-		return "", "", 0, fmt.Errorf("expected op 10 hello, got op %d", hello.Op)
+		return gatewayResult{
+			attemptedResume: attemptResume,
+			resetSession:    true,
+			err:             fmt.Errorf("expected op 10 hello, got op %d", hello.Op),
+		}
 	}
 	var helloData struct {
 		HeartbeatInterval int `json:"heartbeat_interval"`
@@ -369,7 +490,7 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 	}
 
 	// 2. Identify (op 2) or Resume (op 6)
-	if sessionID != "" && seq > 0 {
+	if attemptResume {
 		if err := writeJSON(map[string]any{
 			"op": 6,
 			"d": map[string]any{
@@ -378,7 +499,13 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 				"seq":        seq,
 			},
 		}); err != nil {
-			return "", "", 0, fmt.Errorf("send resume: %w", err)
+			return gatewayResult{
+				sessionID:       sessionID,
+				resumeURL:       resumeURL,
+				seq:             seq,
+				attemptedResume: true,
+				err:             fmt.Errorf("send resume: %w", err),
+			}
 		}
 	} else {
 		if err := writeJSON(map[string]any{
@@ -393,7 +520,10 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 				},
 			},
 		}); err != nil {
-			return "", "", 0, fmt.Errorf("send identify: %w", err)
+			return gatewayResult{
+				resetSession: true,
+				err:          fmt.Errorf("send identify: %w", err),
+			}
 		}
 	}
 
@@ -428,7 +558,15 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 		_ = conn.SetReadDeadline(time.Now().Add(hbInterval*2 + 15*time.Second))
 		var frame gwFrame
 		if err := conn.ReadJSON(&frame); err != nil {
-			return sessionID, resumeURL, seqAtomic.Load(), err
+			return gatewayResult{
+				sessionID:       sessionID,
+				resumeURL:       resumeURL,
+				seq:             seqAtomic.Load(),
+				established:     established,
+				attemptedResume: attemptResume,
+				resetSession:    isNonResumableClose(err),
+				err:             err,
+			}
 		}
 		if frame.S != nil {
 			seqAtomic.Store(*frame.S)
@@ -444,9 +582,8 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 				}
 				if err := json.Unmarshal(frame.D, &ready); err == nil {
 					sessionID = ready.SessionID
-					if ready.ResumeGatewayURL != "" {
-						resumeURL = ready.ResumeGatewayURL
-					}
+					resumeURL = ready.ResumeGatewayURL
+					established = true
 					c.mu.Lock()
 					c.selfUser = &ready.User
 					c.mu.Unlock()
@@ -454,7 +591,9 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 					log.Printf("fluxer: connected as %s (%s)", ready.User.DisplayName(), ready.User.ID)
 				}
 			case "RESUMED":
+				established = true
 				c.connected.Store(true)
+				log.Printf("fluxer: resumed session %s (seq %d)", sessionID, seqAtomic.Load())
 			case "MESSAGE_CREATE":
 				var msg Message
 				if err := json.Unmarshal(frame.D, &msg); err == nil {
@@ -474,9 +613,35 @@ func (c *Client) runOnce(ctx context.Context, sessionID, resumeURL string, seq i
 			}
 			_ = writeJSON(map[string]any{"op": 1, "d": sVal})
 		case 7: // Reconnect
-			return sessionID, resumeURL, seqAtomic.Load(), fmt.Errorf("gateway requested reconnect")
-		case 9: // Invalid session
-			return "", "", 0, fmt.Errorf("invalid session")
+			return gatewayResult{
+				sessionID:       sessionID,
+				resumeURL:       resumeURL,
+				seq:             seqAtomic.Load(),
+				established:     established,
+				attemptedResume: attemptResume,
+				err:             fmt.Errorf("gateway requested reconnect"),
+			}
+		case 9: // Invalid session (d is bool: true if resumable, false otherwise)
+			var resumable bool
+			_ = json.Unmarshal(frame.D, &resumable)
+			if !resumable {
+				return gatewayResult{
+					established:     established,
+					attemptedResume: attemptResume,
+					resetSession:    true,
+					invalidSession:  true,
+					err:             fmt.Errorf("invalid session (resumable=false)"),
+				}
+			}
+			return gatewayResult{
+				sessionID:       sessionID,
+				resumeURL:       resumeURL,
+				seq:             seqAtomic.Load(),
+				established:     established,
+				attemptedResume: attemptResume,
+				invalidSession:  true,
+				err:             fmt.Errorf("invalid session (resumable=true)"),
+			}
 		}
 	}
 }
