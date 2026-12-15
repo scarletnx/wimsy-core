@@ -40,6 +40,8 @@ type Bot struct {
 	mu      sync.Mutex
 	session *discordgo.Session
 	cancel  context.CancelFunc
+
+	noDefault saidOnce // why a bare #N had no repo, said once each
 }
 
 func New(cfg *config.Config, st *store.Store, gh *github.Client, sy *syncer.Syncer, mon *status.Monitor, coord *ha.Coordinator) *Bot {
@@ -874,15 +876,17 @@ func (b *Bot) onMessageCreate(ctx context.Context, s *discordgo.Session, m *disc
 }
 
 func (b *Bot) handleIssueRefs(ctx context.Context, s *discordgo.Session, m *discordgo.MessageCreate, refs []IssueRef) {
-	repos, err := b.store.ListRepos(ctx)
-	if err != nil || len(repos) == 0 {
-		return
-	}
-	defaultRepo := repos[0]
 	var lines []string
 	for _, ref := range refs {
-		target := &defaultRepo
-		if ref.RepoQuery != "" {
+		var target *store.Repo
+		if ref.RepoQuery == "" {
+			def, reason := DefaultRepo(ctx, b.store, b.cfg.DefaultRepo)
+			if def == nil {
+				b.noDefault.log("links: no reply to #" + fmt.Sprint(ref.Number) + " and the like: " + reason)
+				continue
+			}
+			target = def
+		} else {
 			resolved, _ := b.store.ResolveRepo(ctx, ref.RepoQuery)
 			if resolved == nil {
 				continue
@@ -905,15 +909,15 @@ func (b *Bot) handleIssueRefs(ctx context.Context, s *discordgo.Session, m *disc
 }
 
 func (b *Bot) handleBangCommand(ctx context.Context, s *discordgo.Session, m *discordgo.MessageCreate, cmd, repoQ string, _ int) {
-	repos, err := b.store.ListRepos(ctx)
-	if err != nil || len(repos) == 0 {
-		return
-	}
-	target := &repos[0]
+	target, reason := DefaultRepo(ctx, b.store, b.cfg.DefaultRepo)
 	if repoQ != "" {
 		if r, _ := b.store.ResolveRepo(ctx, repoQ); r != nil {
 			target = r
 		}
+	}
+	if target == nil {
+		b.noDefault.log("links: no answer to !" + cmd + ": " + reason)
+		return
 	}
 	releases, err := b.gh.ListReleases(ctx, target.Owner, target.Name, 5)
 	if err != nil || len(releases) == 0 {

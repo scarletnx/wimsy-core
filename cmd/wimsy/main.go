@@ -53,6 +53,9 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if err := discord.TrackDefaultRepo(ctx, st, cfg.DefaultRepo); err != nil {
+		log.Fatalf("tracking WIMSY_DEFAULT_REPO %s: %v", cfg.DefaultRepo, err)
+	}
 
 	gh := github.New(cfg.GitHubToken)
 	sy := syncer.New(gh, st, cfg.ForgejoTargets, cfg.SyncOrgs, cfg.GitHubToken)
