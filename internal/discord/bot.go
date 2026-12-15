@@ -3,8 +3,6 @@ package discord
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
@@ -1020,71 +1018,22 @@ func (b *Bot) refreshCards(ctx context.Context) {
 	for _, bindKind := range []string{store.BindPRs, store.BindIssues} {
 		binds, err := b.store.ListBindings(ctx, bindKind)
 		if err != nil {
+			log.Printf("cards: reading the %s bindings failed: %v", bindKind, err)
 			continue
 		}
 		for _, bind := range binds {
 			if bind.RepoKey == "" {
+				log.Printf("cards: channel %s is bound to %s with no repo, so it gets no cards", bind.ChannelID, bindKind)
 				continue
 			}
 			repo, err := b.store.ResolveRepo(ctx, bind.RepoKey)
 			if err != nil || repo == nil {
+				log.Printf("cards: channel %s is bound to %s of repo %q, which is not tracked (err=%v)", bind.ChannelID, bindKind, bind.RepoKey, err)
 				continue
 			}
-			items, err := b.gh.ListIssues(ctx, repo.Owner, repo.Name, "open", 30)
-			if err != nil {
-				continue
-			}
-			for _, it := range items {
-				if bindKind == store.BindPRs && !it.IsPR() {
-					continue
-				}
-				if bindKind == store.BindIssues && it.IsPR() {
-					continue
-				}
-				hash := cardHash(it)
-				existing, _ := b.store.GetCard(ctx, bind.ChannelID, repo.Key, bindKind, it.Number)
-				if existing != nil && existing.StateHash == hash {
-					continue
-				}
-				embed := &discordgo.MessageEmbed{
-					Title: fmt.Sprintf("[%s] #%d %s", repo.Alias, it.Number, it.Title),
-					URL:   it.HTMLURL,
-					Color: 0x2da44e,
-					Footer: &discordgo.MessageEmbedFooter{
-						Text: fmt.Sprintf("Author: %s · State: %s", it.User.Login, it.State),
-					},
-				}
-				if existing == nil {
-					msg, err := dg.ChannelMessageSendEmbed(bind.ChannelID, embed)
-					if err == nil {
-						_ = b.store.UpsertCard(ctx, store.TrackedCard{
-							ChannelID: bind.ChannelID,
-							RepoKey:   repo.Key,
-							Kind:      bindKind,
-							Number:    it.Number,
-							MessageID: msg.ID,
-							StateHash: hash,
-						})
-					}
-				} else {
-					if _, err := dg.ChannelMessageEditEmbed(bind.ChannelID, existing.MessageID, embed); err == nil {
-						existing.StateHash = hash
-						_ = b.store.UpsertCard(ctx, *existing)
-					}
-				}
-			}
+			syncCards(ctx, b.store, b.gh, sessionCards{dg}, bind.ChannelID, *repo, bindKind, time.Now())
 		}
 	}
-}
-
-func cardHash(it github.Issue) string {
-	h := sha256.New()
-	h.Write([]byte(it.Title))
-	h.Write([]byte(it.State))
-	for _, l := range it.Labels {
-		h.Write([]byte(l.Name))
-	}
-	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 func optionMap(opts []*discordgo.ApplicationCommandInteractionDataOption) map[string]*discordgo.ApplicationCommandInteractionDataOption {
