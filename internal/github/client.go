@@ -28,8 +28,11 @@ func New(token string) *Client {
 }
 
 type User struct {
-	Login string `json:"login"`
-	Email string `json:"email"`
+	Login     string `json:"login"`
+	Email     string `json:"email"`
+	HTMLURL   string `json:"html_url"`
+	AvatarURL string `json:"avatar_url"`
+	Type      string `json:"type"` // "User", "Bot"
 }
 
 type Label struct {
@@ -50,6 +53,21 @@ type Issue struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	ClosedAt    *time.Time `json:"closed_at"`
+	StateReason string     `json:"state_reason"` // an issue's: completed, not_planned, reopened
+	Comments    int        `json:"comments"`
+	Assignees   []User     `json:"assignees"`
+	Milestone   *Milestone `json:"milestone"`
+	IssueType   *IssueType `json:"type"`
+}
+
+type Milestone struct {
+	Title   string `json:"title"`
+	HTMLURL string `json:"html_url"`
+}
+
+// IssueType is an issue's type as the organization names it (Bug, Feature...).
+type IssueType struct {
+	Name string `json:"name"`
 }
 
 // IssuePR is the pull_request object the issues API gives a pull request: merged_at is set once it merged.
