@@ -41,7 +41,8 @@ type Bot struct {
 	session *discordgo.Session
 	cancel  context.CancelFunc
 
-	noDefault saidOnce // why a bare #N had no repo, said once each
+	noDefault saidOnce  // why a bare #N had no repo, said once each
+	items     itemCache // GitHub's answers the replies link
 }
 
 func New(cfg *config.Config, st *store.Store, gh *github.Client, sy *syncer.Syncer, mon *status.Monitor, coord *ha.Coordinator) *Bot {
@@ -149,6 +150,7 @@ func (b *Bot) Start(parentCtx context.Context) error {
 	}
 
 	go b.cardLoop(ctx)
+	go b.linkLoop(ctx)
 	log.Printf("discord: connected as %s", dg.State.User.Username)
 	return nil
 }
@@ -872,39 +874,6 @@ func (b *Bot) onMessageCreate(ctx context.Context, s *discordgo.Session, m *disc
 		if len(refs) > 0 {
 			b.handleIssueRefs(ctx, s, m, refs)
 		}
-	}
-}
-
-func (b *Bot) handleIssueRefs(ctx context.Context, s *discordgo.Session, m *discordgo.MessageCreate, refs []IssueRef) {
-	var lines []string
-	for _, ref := range refs {
-		var target *store.Repo
-		if ref.RepoQuery == "" {
-			def, reason := DefaultRepo(ctx, b.store, b.cfg.DefaultRepo)
-			if def == nil {
-				b.noDefault.log("links: no reply to #" + fmt.Sprint(ref.Number) + " and the like: " + reason)
-				continue
-			}
-			target = def
-		} else {
-			resolved, _ := b.store.ResolveRepo(ctx, ref.RepoQuery)
-			if resolved == nil {
-				continue
-			}
-			target = resolved
-		}
-		iss, err := b.gh.GetIssue(ctx, target.Owner, target.Name, ref.Number)
-		if err != nil {
-			continue
-		}
-		kind := "Issue"
-		if iss.IsPR() {
-			kind = "PR"
-		}
-		lines = append(lines, fmt.Sprintf("**%s#%d** (%s · %s): [%s](%s)", target.Alias, iss.Number, kind, iss.State, iss.Title, iss.HTMLURL))
-	}
-	if len(lines) > 0 {
-		_, _ = s.ChannelMessageSendReply(m.ChannelID, strings.Join(lines, "\n"), m.Reference())
 	}
 }
 

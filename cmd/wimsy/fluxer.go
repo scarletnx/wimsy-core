@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 
+	"github.com/bwmarrin/discordgo"
 	"github.com/scarletnx/wimsy-core/internal/ci"
 	"github.com/scarletnx/wimsy-core/internal/config"
 	"github.com/scarletnx/wimsy-core/internal/discord"
@@ -79,6 +81,27 @@ func ciCardToFluxerEmbed(card ci.Card) fluxer.Embed {
 	return e
 }
 
+// customEmoji is a Discord custom emoji as a message writes it; Fluxer shows its text, so it goes.
+var customEmoji = regexp.MustCompile(`<a?:[A-Za-z0-9_]+:[0-9]+> ?`)
+
+// discordEmbedToFluxer is a Discord embed (the replies and answers internal/discord draws) as Fluxer takes it.
+func discordEmbedToFluxer(e *discordgo.MessageEmbed) fluxer.Embed {
+	out := fluxer.Embed{
+		Title:       e.Title,
+		Description: customEmoji.ReplaceAllString(e.Description, ""),
+		URL:         e.URL,
+		Color:       e.Color,
+		Timestamp:   e.Timestamp,
+	}
+	for _, f := range e.Fields {
+		out.Fields = append(out.Fields, fluxer.EmbedField{Name: f.Name, Value: customEmoji.ReplaceAllString(f.Value, ""), Inline: f.Inline})
+	}
+	if e.Footer != nil && e.Footer.Text != "" {
+		out.Footer = &fluxer.EmbedFooter{Text: e.Footer.Text}
+	}
+	return out
+}
+
 // handleFluxerMessage gives Fluxer full command parity with Discord without any fluxcord patches.
 func handleFluxerMessage(
 	ctx context.Context,
@@ -101,6 +124,17 @@ func handleFluxerMessage(
 				MessageID: msg.ID,
 				ChannelID: msg.ChannelID,
 			},
+		})
+		if err != nil {
+			log.Printf("fluxer: reply error in %s: %v", msg.ChannelID, err)
+		}
+	}
+
+	replyEmbed := func(e *discordgo.MessageEmbed) {
+		_, err := flx.SendMessage(ctx, msg.ChannelID, fluxer.MessagePayload{
+			Embeds:           []fluxer.Embed{discordEmbedToFluxer(e)},
+			MessageReference: &fluxer.MessageReference{MessageID: msg.ID, ChannelID: msg.ChannelID},
+			AllowedMentions:  map[string]any{"parse": []string{}},
 		})
 		if err != nil {
 			log.Printf("fluxer: reply error in %s: %v", msg.ChannelID, err)
@@ -199,37 +233,14 @@ func handleFluxerMessage(
 		}
 	}
 
-	// 3. `#123` / `xspe#42` autolinking on Fluxer
+	// 3. `#123` / `xspe#42` autolinking on Fluxer, the same reply as on Discord
 	if ok, _ := st.IsCommandEnabled(ctx, "autolink"); ok {
-		refs := discord.ParseIssueRefs(trimmed, 5)
-		if len(refs) == 0 {
-			return
-		}
-		var lines []string
-		for _, ref := range refs {
-			repoKey := fluxerRepo(ctx, cfg, st, ref.RepoQuery)
-			parts := strings.SplitN(repoKey, "/", 2)
-			if len(parts) != 2 {
-				continue
-			}
-			iss, err := gh.GetIssue(ctx, parts[0], parts[1], ref.Number)
-			if err != nil {
-				continue
-			}
-			kind := "Issue"
-			if iss.IsPR() {
-				kind = "PR"
-			}
-			lines = append(lines, fmt.Sprintf("**%s#%d** (%s · %s): [%s](%s)", parts[1], iss.Number, kind, iss.State, iss.Title, iss.HTMLURL))
-		}
-		if len(lines) > 0 {
-			reply(strings.Join(lines, "\n"))
+		if e := bot.LinkEmbed(ctx, trimmed); e != nil {
+			replyEmbed(e)
 		}
 	}
 }
 
-// fluxerRepo is the repository a Fluxer message's #N or command is of: the one it names when tracked, else the
-// default one (discord.DefaultRepo); "" when there is none, the reason logged.
 func fluxerRepo(ctx context.Context, cfg *config.Config, st *store.Store, query string) string {
 	if query != "" {
 		if r, _ := st.ResolveRepo(ctx, query); r != nil {

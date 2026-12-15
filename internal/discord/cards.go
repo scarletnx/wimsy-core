@@ -21,14 +21,6 @@ const cardKeep = 24 * time.Hour
 // cardListMost is the most open issues and pull requests a round lists of one repository.
 const cardListMost = 1000
 
-// GitHub's colours for a state: open, draft, merged, closed.
-const (
-	colorOpen   = 0x1F883D
-	colorDraft  = 0x6E7781
-	colorMerged = 0x8250DF
-	colorClosed = 0xCF222E
-)
-
 // cardDiscord is Discord as the cards use it.
 type cardDiscord interface {
 	Post(channelID string, e *discordgo.MessageEmbed) (string, error)
@@ -67,35 +59,8 @@ func isUnknownMessage(err error) bool {
 	return errors.As(err, &re) && re.Message != nil && re.Message.Code == discordgo.ErrCodeUnknownMessage
 }
 
-// cardState is an item's state as GitHub words it: open, draft, merged or closed.
-func cardState(it github.Issue) string {
-	switch {
-	case it.State == "open" && it.IsPR() && it.Draft:
-		return "draft"
-	case it.State == "open":
-		return "open"
-	case it.IsPR() && it.PullRequest.MergedAt != nil:
-		return "merged"
-	default:
-		return "closed"
-	}
-}
-
-func stateColor(state string) int {
-	switch state {
-	case "draft":
-		return colorDraft
-	case "merged":
-		return colorMerged
-	case "closed":
-		return colorClosed
-	default:
-		return colorOpen
-	}
-}
-
 func cardEmbed(repo store.Repo, it github.Issue) *discordgo.MessageEmbed {
-	state := cardState(it)
+	state := itemState(it)
 	return &discordgo.MessageEmbed{
 		Title: fmt.Sprintf("[%s] #%d %s", repo.Alias, it.Number, it.Title),
 		URL:   it.HTMLURL,
@@ -110,7 +75,7 @@ func cardHash(it github.Issue) string {
 	h := sha256.New()
 	h.Write([]byte(it.Title))
 	h.Write([]byte{0})
-	h.Write([]byte(cardState(it)))
+	h.Write([]byte(itemState(it)))
 	for _, l := range it.Labels {
 		h.Write([]byte{0})
 		h.Write([]byte(l.Name))

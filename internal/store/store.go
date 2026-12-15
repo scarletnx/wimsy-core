@@ -192,6 +192,15 @@ CREATE TABLE IF NOT EXISTS tracked_cards (
 	PRIMARY KEY(channel_id, repo_key, kind, number)
 );
 
+CREATE TABLE IF NOT EXISTS link_replies (
+	channel_id TEXT NOT NULL,
+	message_id TEXT NOT NULL,
+	refs TEXT NOT NULL,
+	embed_hash TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY(channel_id, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS reports (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	game_tag TEXT NOT NULL,
