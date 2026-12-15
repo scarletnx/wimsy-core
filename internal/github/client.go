@@ -38,17 +38,23 @@ type Label struct {
 }
 
 type Issue struct {
-	Number      int       `json:"number"`
-	Title       string    `json:"title"`
-	Body        string    `json:"body"`
-	State       string    `json:"state"`
-	HTMLURL     string    `json:"html_url"`
-	User        User      `json:"user"`
-	Labels      []Label   `json:"labels"`
-	PullRequest *struct{} `json:"pull_request,omitempty"`
-	Draft       bool      `json:"draft"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Number      int        `json:"number"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	State       string     `json:"state"`
+	HTMLURL     string     `json:"html_url"`
+	User        User       `json:"user"`
+	Labels      []Label    `json:"labels"`
+	PullRequest *IssuePR   `json:"pull_request,omitempty"`
+	Draft       bool       `json:"draft"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ClosedAt    *time.Time `json:"closed_at"`
+}
+
+// IssuePR is the pull_request object the issues API gives a pull request: merged_at is set once it merged.
+type IssuePR struct {
+	MergedAt *time.Time `json:"merged_at"`
 }
 
 func (i Issue) IsPR() bool { return i.PullRequest != nil }
@@ -154,6 +160,28 @@ func (c *Client) ListIssues(ctx context.Context, owner, repo, state string, perP
 		return nil, err
 	}
 	return out, nil
+}
+
+// ListAllIssues lists a repository's issues and pull requests in state, the most recently updated first, a page of
+// 100 at a time up to most of them. complete is false when most cut the list short, so the caller does not take an
+// item it did not see as closed.
+func (c *Client) ListAllIssues(ctx context.Context, owner, repo, state string, most int) (out []Issue, complete bool, err error) {
+	if state == "" {
+		state = "open"
+	}
+	for page := 1; len(out) < most; page++ {
+		var batch []Issue
+		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=100&page=%d",
+			url.PathEscape(owner), url.PathEscape(repo), url.QueryEscape(state), page)
+		if err := c.getJSON(ctx, path, &batch); err != nil {
+			return nil, false, err
+		}
+		out = append(out, batch...)
+		if len(batch) < 100 {
+			return out, true, nil
+		}
+	}
+	return out, false, nil
 }
 
 func (c *Client) ListIssueComments(ctx context.Context, owner, repo string, number int) ([]Comment, error) {
