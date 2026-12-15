@@ -69,3 +69,21 @@ func (s *Store) ListLinkReplies(ctx context.Context) ([]LinkReply, error) {
 	}
 	return out, rows.Err()
 }
+
+// ChannelCardMessages are the message ids of every card kept in channelID, of any repo and kind.
+func (s *Store) ChannelCardMessages(ctx context.Context, channelID string) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT message_id FROM tracked_cards WHERE channel_id=?`, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}

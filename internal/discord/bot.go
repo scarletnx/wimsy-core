@@ -935,26 +935,29 @@ func (b *Bot) handleTracerAttachments(ctx context.Context, s *discordgo.Session,
 func (b *Bot) cardLoop(ctx context.Context) {
 	ticker := time.NewTicker(b.cfg.CardInterval)
 	defer ticker.Stop()
+	purged := map[string]bool{} // the channels this start's first round cleaned up
 	for {
+		if ok, _ := b.store.IsCommandEnabled(ctx, "cards"); ok {
+			b.refreshCards(ctx, purged)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if ok, _ := b.store.IsCommandEnabled(ctx, "cards"); ok {
-				b.refreshCards(ctx)
-			}
 		}
 	}
 }
 
-func (b *Bot) refreshCards(ctx context.Context) {
+func (b *Bot) refreshCards(ctx context.Context, purged map[string]bool) {
 	b.mu.Lock()
 	dg := b.session
 	b.mu.Unlock()
 	if dg == nil {
 		return
 	}
-	for _, bindKind := range []string{store.BindPRs, store.BindIssues} {
+	d := sessionCards{dg}
+	dr := githubDrawer{gh: b.gh, now: time.Now}
+	for _, bindKind := range []string{store.BindPRs, store.BindIssues, store.BindNightly} {
 		binds, err := b.store.ListBindings(ctx, bindKind)
 		if err != nil {
 			log.Printf("cards: reading the %s bindings failed: %v", bindKind, err)
@@ -970,7 +973,24 @@ func (b *Bot) refreshCards(ctx context.Context) {
 				log.Printf("cards: channel %s is bound to %s of repo %q, which is not tracked (err=%v)", bind.ChannelID, bindKind, bind.RepoKey, err)
 				continue
 			}
-			syncCards(ctx, b.store, b.gh, sessionCards{dg}, bind.ChannelID, *repo, bindKind, time.Now())
+			if bindKind == store.BindNightly {
+				b.syncNightly(ctx, d, bind.ChannelID, *repo)
+			} else {
+				syncCards(ctx, b.store, b.gh, dr, d, bind.ChannelID, *repo, bindKind, time.Now())
+			}
+		}
+		for _, bind := range binds {
+			if purged[bind.ChannelID] {
+				continue
+			}
+			purged[bind.ChannelID] = true
+			keep, err := b.store.ChannelCardMessages(ctx, bind.ChannelID)
+			if err != nil || len(keep) == 0 {
+				// With no card kept there yet (a round that could not draw them), nothing is cleaned up.
+				purged[bind.ChannelID] = false
+				continue
+			}
+			purgeChannel(d, bind.ChannelID, keep)
 		}
 	}
 }
