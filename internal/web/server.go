@@ -112,7 +112,12 @@ func (s *Server) handleCIWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing X-GitHub-Event or X-Forgejo-Event header", http.StatusBadRequest)
 		return
 	}
-	if s.cfg.CIWebhookSecret != "" && !ci.VerifyWebhookSignature(s.cfg.CIWebhookSecret, body, sig) {
+	if s.cfg.CIWebhookSecret == "" {
+		// A webhook may start builds: with no secret to check its signature against, none is taken.
+		http.Error(w, "WIMSY_CI_WEBHOOK_SECRET is not set on node "+s.cfg.NodeName+", so webhooks are refused", http.StatusForbidden)
+		return
+	}
+	if !ci.VerifyWebhookSignature(s.cfg.CIWebhookSecret, body, sig) {
 		http.Error(w, "invalid webhook signature", http.StatusUnauthorized)
 		return
 	}
@@ -430,6 +435,13 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: map[string]any{"code": -32602, "message": "invalid params"}})
 			return
 		}
+		if mcpChangesState[p.Name] && s.cfg.MCPToken == "" {
+			// The bearer check above runs only with a token: without one, anyone who reaches the port could start builds.
+			writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: map[string]any{"code": -32001, "message": fmt.Sprintf(
+				"%s changes state, so it needs WIMSY_MCP_TOKEN set and sent as a bearer token; WIMSY_MCP_TOKEN is not set on node %s",
+				p.Name, s.cfg.NodeName)}})
+			return
+		}
 		res, toolErr := s.callMCPTool(r.Context(), p.Name, p.Arguments)
 		if toolErr != nil {
 			writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: map[string]any{"code": -32000, "message": toolErr.Error()}})
@@ -447,6 +459,10 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: map[string]any{"code": -32601, "message": "method not found"}})
 	}
 }
+
+// mcpChangesState names the MCP tools that change state (start builds): refused unless WIMSY_MCP_TOKEN is set, so that
+// a caller has sent it.
+var mcpChangesState = map[string]bool{"ci_dispatch": true}
 
 func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]any) (any, error) {
 	switch name {

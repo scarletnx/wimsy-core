@@ -193,8 +193,15 @@ func main() {
 
 	srv := web.New(cfg, st, coord)
 	srv.SetCI(ciSvc)
-	log.Printf("wimsy %s listening on %s (node=%s role=%s active=%v fluxer=%v ci_backend=%s)",
-		version, cfg.ListenAddr, cfg.NodeName, cfg.HARole, coord.IsActive(), cfg.FluxerToken != "", cfg.CIDefaultBackend)
+	log.Printf("wimsy %s listening on %s (node=%s role=%s active=%v fluxer=%v ci_backend=%s mcp_token=%v ci_webhook_secret=%v)",
+		version, cfg.ListenAddr, cfg.NodeName, cfg.HARole, coord.IsActive(), cfg.FluxerToken != "", cfg.CIDefaultBackend,
+		cfg.MCPToken != "", cfg.CIWebhookSecret != "")
+	if cfg.MCPToken == "" {
+		log.Printf("mcp: WIMSY_MCP_TOKEN is not set, so /mcp refuses the tools that change state (ci_dispatch)")
+	}
+	if cfg.CIWebhookSecret == "" {
+		log.Printf("ci: WIMSY_CI_WEBHOOK_SECRET is not set, so POST /webhooks/ci refuses every webhook")
+	}
 	if err := srv.ListenAndServe(ctx); err != nil {
 		log.Fatalf("web server error: %v", err)
 	}

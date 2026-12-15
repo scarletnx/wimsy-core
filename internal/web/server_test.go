@@ -187,14 +187,71 @@ func TestCIWebhookHMACAndMCPDispatch(t *testing.T) {
 		t.Fatalf("expected 1 webhook dispatch, got %d", dispatched)
 	}
 
-	// MCP ci_dispatch + ci_jobs
+	// MCP ci_dispatch with no WIMSY_MCP_TOKEN set: refused, nothing dispatched
 	mcpBody := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ci_dispatch","arguments":{"ref":"main","channel_id":"1560798248484999310"}}}`
+	if msg := mcpError(t, ts.URL, "", mcpBody); !strings.Contains(msg, "WIMSY_MCP_TOKEN is not set") {
+		t.Fatalf("ci_dispatch with no token configured: want a refusal naming WIMSY_MCP_TOKEN, got %q", msg)
+	}
+	if dispatched != 1 {
+		t.Fatalf("ci_dispatch refused but dispatched anyway: %d dispatches", dispatched)
+	}
+	// A read-only tool still answers with no token configured
+	if msg := mcpError(t, ts.URL, "", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ci_jobs","arguments":{}}}`); msg != "" {
+		t.Fatalf("ci_jobs with no token configured: %q", msg)
+	}
+
+	// With the token set: refused without it, dispatched with it
+	cfg.MCPToken = "mcp-secret"
 	resp, err = http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
-	if err != nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("MCP ci_dispatch failed: err=%v status=%v", err, resp)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("ci_dispatch without the bearer token: want 401, got status=%v err=%v", resp, err)
 	}
 	resp.Body.Close()
+	if msg := mcpError(t, ts.URL, "mcp-secret", mcpBody); msg != "" {
+		t.Fatalf("ci_dispatch with the token: %q", msg)
+	}
 	if dispatched != 2 {
 		t.Fatalf("expected 2 total dispatches after MCP ci_dispatch, got %d", dispatched)
 	}
+
+	// With no webhook secret set, a webhook is refused and dispatches nothing
+	cfg.CIWebhookSecret = ""
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/ci", bytes.NewReader(payload))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("unsigned webhook with no secret set: want 403, got status=%v err=%v", resp, err)
+	}
+	resp.Body.Close()
+	if dispatched != 2 {
+		t.Fatalf("refused webhook dispatched anyway: %d dispatches", dispatched)
+	}
+}
+
+// mcpError posts a JSON-RPC call to /mcp (with token as the bearer when not empty) and returns its error message, ""
+// when it answered a result.
+func mcpError(t *testing.T, base, token, body string) string {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, base+"/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /mcp: status=%v err=%v", resp, err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("POST /mcp: decode: %v", err)
+	}
+	if out.Error == nil {
+		return ""
+	}
+	return out.Error.Message
 }
