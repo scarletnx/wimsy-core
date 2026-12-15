@@ -176,7 +176,7 @@ func handleFluxerMessage(
 	// 2. `!nightly` / `!release` bang commands on Fluxer
 	if cmd, repoQ, _ := discord.ParseBangCommand(trimmed); cmd != "" {
 		if ok, _ := st.IsCommandEnabled(ctx, cmd); ok {
-			repoKey := ciSvc.ResolveDefaultRepo(ctx, repoQ, msg.ChannelID)
+			repoKey := fluxerRepo(ctx, cfg, st, repoQ)
 			parts := strings.SplitN(repoKey, "/", 2)
 			if len(parts) == 2 {
 				rels, err := gh.ListReleases(ctx, parts[0], parts[1], 5)
@@ -207,7 +207,7 @@ func handleFluxerMessage(
 		}
 		var lines []string
 		for _, ref := range refs {
-			repoKey := ciSvc.ResolveDefaultRepo(ctx, ref.RepoQuery, msg.ChannelID)
+			repoKey := fluxerRepo(ctx, cfg, st, ref.RepoQuery)
 			parts := strings.SplitN(repoKey, "/", 2)
 			if len(parts) != 2 {
 				continue
@@ -226,6 +226,23 @@ func handleFluxerMessage(
 			reply(strings.Join(lines, "\n"))
 		}
 	}
+}
+
+// fluxerRepo is the repository a Fluxer message's #N or command is of: the one it names when tracked, else the
+// default one (discord.DefaultRepo); "" when there is none, the reason logged.
+func fluxerRepo(ctx context.Context, cfg *config.Config, st *store.Store, query string) string {
+	if query != "" {
+		if r, _ := st.ResolveRepo(ctx, query); r != nil {
+			return r.Key
+		}
+		return ""
+	}
+	def, reason := discord.DefaultRepo(ctx, st, cfg.DefaultRepo)
+	if def == nil {
+		log.Printf("fluxer: links: %s", reason)
+		return ""
+	}
+	return def.Key
 }
 
 func sendFluxerStatusAlert(ctx context.Context, cfg *config.Config, st *store.Store, flx *fluxer.Client, tr status.Transition) {
