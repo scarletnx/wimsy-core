@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -140,7 +141,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, dst 
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return resp.StatusCode, fmt.Errorf("github %s %s: status %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		return resp.StatusCode, &StatusError{Method: method, Path: path, Code: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
 	}
 	if dst != nil && resp.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(resp.Body).Decode(dst); err != nil && err != io.EOF {
@@ -148,6 +149,23 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, dst 
 		}
 	}
 	return resp.StatusCode, nil
+}
+
+// StatusError is GitHub's answer when it is not a success.
+type StatusError struct {
+	Method, Path string
+	Code         int
+	Body         string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("github %s %s: status %d: %s", e.Method, e.Path, e.Code, e.Body)
+}
+
+// IsNotFound reports whether GitHub answered 404: it has no such thing.
+func IsNotFound(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Code == http.StatusNotFound
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, dst any) error {
@@ -223,6 +241,56 @@ func (c *Client) ListReleases(ctx context.Context, owner, repo string, limit int
 		return nil, err
 	}
 	return out, nil
+}
+
+// ReleaseByTag is repo's release tagged tag; nil, nil when GitHub has none.
+func (c *Client) ReleaseByTag(ctx context.Context, owner, repo, tag string) (*Release, error) {
+	return c.release(ctx, fmt.Sprintf("/repos/%s/%s/releases/tags/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(tag)))
+}
+
+// LatestRelease is repo's latest release (a published one that is no prerelease); nil, nil when GitHub has none.
+func (c *Client) LatestRelease(ctx context.Context, owner, repo string) (*Release, error) {
+	return c.release(ctx, fmt.Sprintf("/repos/%s/%s/releases/latest", url.PathEscape(owner), url.PathEscape(repo)))
+}
+
+func (c *Client) release(ctx context.Context, path string) (*Release, error) {
+	var out Release
+	if err := c.getJSON(ctx, path, &out); err != nil {
+		if IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &out, nil
+}
+
+// WorkflowRun is a run of a GitHub Actions workflow.
+type WorkflowRun struct {
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	Status       string    `json:"status"`     // queued, in_progress, completed...
+	Conclusion   string    `json:"conclusion"` // success, failure...
+	HTMLURL      string    `json:"html_url"`
+	HeadSHA      string    `json:"head_sha"`
+	Event        string    `json:"event"`
+	CreatedAt    time.Time `json:"created_at"`
+	RunStartedAt time.Time `json:"run_started_at"`
+}
+
+// NewestRun is the newest run of repo's workflows for event on branch; nil, nil when there is none.
+func (c *Client) NewestRun(ctx context.Context, owner, repo, event, branch string) (*WorkflowRun, error) {
+	var out struct {
+		WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+	}
+	path := fmt.Sprintf("/repos/%s/%s/actions/runs?event=%s&branch=%s&per_page=1",
+		url.PathEscape(owner), url.PathEscape(repo), url.QueryEscape(event), url.QueryEscape(branch))
+	if err := c.getJSON(ctx, path, &out); err != nil {
+		return nil, err
+	}
+	if len(out.WorkflowRuns) == 0 {
+		return nil, nil
+	}
+	return &out.WorkflowRuns[0], nil
 }
 
 func (c *Client) ListOrgRepos(ctx context.Context, org string) ([]RepoInfo, error) {
