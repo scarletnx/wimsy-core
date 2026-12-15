@@ -207,27 +207,11 @@ func handleFluxerMessage(
 		return
 	}
 
-	// 2. `!nightly` / `!release` bang commands on Fluxer
-	if cmd, repoQ, _ := discord.ParseBangCommand(trimmed); cmd != "" {
+	// 2. `!nightly` / `!release` / `!release #N` on Fluxer, the same answers as on Discord
+	if cmd, repoQ, prNum := discord.ParseBangCommand(trimmed); cmd != "" {
 		if ok, _ := st.IsCommandEnabled(ctx, cmd); ok {
-			repoKey := fluxerRepo(ctx, cfg, st, repoQ)
-			parts := strings.SplitN(repoKey, "/", 2)
-			if len(parts) == 2 {
-				rels, err := gh.ListReleases(ctx, parts[0], parts[1], 5)
-				if err != nil || len(rels) == 0 {
-					reply(fmt.Sprintf("No releases found for `%s`.", repoKey))
-					return
-				}
-				chosen := rels[0]
-				if cmd == "release" {
-					for _, r := range rels {
-						if !r.Prerelease && !r.Draft {
-							chosen = r
-							break
-						}
-					}
-				}
-				reply(fmt.Sprintf("**%s %s**\n%s", repoKey, chosen.TagName, chosen.HTMLURL))
+			if e := bot.CommandEmbed(ctx, cmd, repoQ, prNum); e != nil {
+				replyEmbed(e)
 			}
 			return
 		}
@@ -239,21 +223,6 @@ func handleFluxerMessage(
 			replyEmbed(e)
 		}
 	}
-}
-
-func fluxerRepo(ctx context.Context, cfg *config.Config, st *store.Store, query string) string {
-	if query != "" {
-		if r, _ := st.ResolveRepo(ctx, query); r != nil {
-			return r.Key
-		}
-		return ""
-	}
-	def, reason := discord.DefaultRepo(ctx, st, cfg.DefaultRepo)
-	if def == nil {
-		log.Printf("fluxer: links: %s", reason)
-		return ""
-	}
-	return def.Key
 }
 
 func sendFluxerStatusAlert(ctx context.Context, cfg *config.Config, st *store.Store, flx *fluxer.Client, tr status.Transition) {

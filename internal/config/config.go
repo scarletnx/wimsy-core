@@ -39,6 +39,7 @@ type Config struct {
 	ForgejoTargets []ForgejoTarget
 	MCPToken       string // Optional bearer token for /mcp
 	DefaultRepo    string // owner/name (lowercase) a bare #N, !nightly and !release are of; "" with one repo tracked: that one
+	NightlyRepo    string // owner/name whose releases hold the nightlies and the pull requests' builds; "" the default repo
 
 	// CI Dispatch (RFC 0004: GitHub Actions + GitHub Releases defaults, Forgejo/LAN/B2 pluggable)
 	CIWebhookSecret       string
@@ -97,6 +98,7 @@ func Load() (*Config, error) {
 		GitHubToken:           strings.TrimSpace(os.Getenv("WIMSY_GITHUB_TOKEN")),
 		MCPToken:              strings.TrimSpace(os.Getenv("WIMSY_MCP_TOKEN")),
 		DefaultRepo:           strings.ToLower(strings.TrimSpace(os.Getenv("WIMSY_DEFAULT_REPO"))),
+		NightlyRepo:           strings.ToLower(strings.TrimSpace(os.Getenv("WIMSY_NIGHTLY_REPO"))),
 		CIWebhookSecret:       strings.TrimSpace(os.Getenv("WIMSY_CI_WEBHOOK_SECRET")),
 		CIDefaultBackend:      strings.ToLower(envOr("WIMSY_CI_DEFAULT_BACKEND", "github")),
 		CIDefaultArtifactHost: strings.ToLower(envOr("WIMSY_CI_DEFAULT_ARTIFACT_HOST", "github")),
@@ -125,9 +127,12 @@ func Load() (*Config, error) {
 		CardInterval:     envDuration("WIMSY_CARD_INTERVAL", 5*time.Minute),
 	}
 
-	if cfg.DefaultRepo != "" {
-		if parts := strings.Split(cfg.DefaultRepo, "/"); len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return nil, fmt.Errorf("invalid WIMSY_DEFAULT_REPO %q (want owner/name, e.g. scarletnx/xspe)", cfg.DefaultRepo)
+	for key, v := range map[string]string{"WIMSY_DEFAULT_REPO": cfg.DefaultRepo, "WIMSY_NIGHTLY_REPO": cfg.NightlyRepo} {
+		if v == "" {
+			continue
+		}
+		if parts := strings.Split(v, "/"); len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return nil, fmt.Errorf("invalid %s %q (want owner/name, e.g. scarletnx/xspe)", key, v)
 		}
 	}
 

@@ -43,6 +43,7 @@ type Bot struct {
 
 	noDefault saidOnce  // why a bare #N had no repo, said once each
 	items     itemCache // GitHub's answers the replies link
+	icons     icons     // the application's emojis, for the downloads
 }
 
 func New(cfg *config.Config, st *store.Store, gh *github.Client, sy *syncer.Syncer, mon *status.Monitor, coord *ha.Coordinator) *Bot {
@@ -149,6 +150,7 @@ func (b *Bot) Start(parentCtx context.Context) error {
 		log.Printf("discord: register commands failed: %v", err)
 	}
 
+	go b.loadIcons(dg)
 	go b.cardLoop(ctx)
 	go b.linkLoop(ctx)
 	log.Printf("discord: connected as %s", dg.State.User.Username)
@@ -875,42 +877,6 @@ func (b *Bot) onMessageCreate(ctx context.Context, s *discordgo.Session, m *disc
 			b.handleIssueRefs(ctx, s, m, refs)
 		}
 	}
-}
-
-func (b *Bot) handleBangCommand(ctx context.Context, s *discordgo.Session, m *discordgo.MessageCreate, cmd, repoQ string, _ int) {
-	target, reason := DefaultRepo(ctx, b.store, b.cfg.DefaultRepo)
-	if repoQ != "" {
-		if r, _ := b.store.ResolveRepo(ctx, repoQ); r != nil {
-			target = r
-		}
-	}
-	if target == nil {
-		b.noDefault.log("links: no answer to !" + cmd + ": " + reason)
-		return
-	}
-	releases, err := b.gh.ListReleases(ctx, target.Owner, target.Name, 5)
-	if err != nil || len(releases) == 0 {
-		_, _ = s.ChannelMessageSendReply(m.ChannelID, fmt.Sprintf("No releases found for `%s`.", target.Key), m.Reference())
-		return
-	}
-	chosen := releases[0]
-	if cmd == "release" {
-		for _, r := range releases {
-			if !r.Prerelease && !r.Draft {
-				chosen = r
-				break
-			}
-		}
-	}
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("**%s %s**\n%s\n", target.Alias, chosen.TagName, chosen.HTMLURL))
-	for idx, a := range chosen.Assets {
-		if idx >= 6 {
-			break
-		}
-		sb.WriteString(fmt.Sprintf("- [%s](%s) (%.1f MB)\n", a.Name, a.BrowserDownloadURL, float64(a.Size)/(1024*1024)))
-	}
-	_, _ = s.ChannelMessageSendReply(m.ChannelID, sb.String(), m.Reference())
 }
 
 func (b *Bot) handleTracerAttachments(ctx context.Context, s *discordgo.Session, m *discordgo.MessageCreate) {
