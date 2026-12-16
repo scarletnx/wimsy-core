@@ -17,6 +17,7 @@ const (
 	BindPRs          = "prs"           // Live open PR cards for repo
 	BindIssues       = "issues"        // Live open issue cards for repo
 	BindNightly      = "nightly"       // Live nightly + main build cards for repo
+	BindEdge         = "edge"          // Live card of repo's edge build (main's rolling prerelease)
 	BindAutolink     = "autolink"      // Auto-link #123 / repo#123 mentions (even from bots if allowed)
 	BindTracerAuto   = "tracer_auto"   // Auto-ingest log attachments as Tracer reports
 	BindIRCBridge    = "irc_bridge"    // Bidirectional IRC bridge (extra = "#irc-channel")
@@ -26,7 +27,7 @@ const (
 
 // ValidBindKinds lists all supported channel binding kinds.
 var ValidBindKinds = []string{
-	BindPRs, BindIssues, BindNightly, BindAutolink, BindTracerAuto, BindIRCBridge, BindStatusAlerts, BindCIBuilds,
+	BindPRs, BindIssues, BindNightly, BindEdge, BindAutolink, BindTracerAuto, BindIRCBridge, BindStatusAlerts, BindCIBuilds,
 }
 
 // DefaultCommands lists all configurable commands with default enabled state.
