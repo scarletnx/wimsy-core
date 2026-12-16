@@ -275,7 +275,7 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 					{
 						Type:        discordgo.ApplicationCommandOptionSubCommand,
 						Name:        "bind",
-						Description: "Enable a feature in a channel (prs, issues, nightly, autolink, tracer, irc, status, ci_builds)",
+						Description: "Bind a feature to a channel: prs, issues, nightly, edge, autolink, tracer, irc, status, ci_builds",
 						Options: []*discordgo.ApplicationCommandOption{
 							{Type: discordgo.ApplicationCommandOptionChannel, Name: "channel", Description: "Target Discord channel", Required: true},
 							{
@@ -287,6 +287,7 @@ func (b *Bot) registerCommands(dg *discordgo.Session) error {
 									{Name: "Open PR cards (prs)", Value: store.BindPRs},
 									{Name: "Open Issue cards (issues)", Value: store.BindIssues},
 									{Name: "Nightly & main builds (nightly)", Value: store.BindNightly},
+									{Name: "Edge build of main (edge)", Value: store.BindEdge},
 									{Name: "Auto-link #123 mentions (autolink)", Value: store.BindAutolink},
 									{Name: "Auto-ingest Tracer logs (tracer_auto)", Value: store.BindTracerAuto},
 									{Name: "IRC bridge (irc_bridge)", Value: store.BindIRCBridge},
@@ -957,7 +958,7 @@ func (b *Bot) refreshCards(ctx context.Context, purged map[string]bool) {
 	}
 	d := sessionCards{dg}
 	dr := githubDrawer{gh: b.gh, now: time.Now}
-	for _, bindKind := range []string{store.BindPRs, store.BindIssues, store.BindNightly} {
+	for _, bindKind := range []string{store.BindPRs, store.BindIssues, store.BindNightly, store.BindEdge} {
 		binds, err := b.store.ListBindings(ctx, bindKind)
 		if err != nil {
 			log.Printf("cards: reading the %s bindings failed: %v", bindKind, err)
@@ -973,9 +974,12 @@ func (b *Bot) refreshCards(ctx context.Context, purged map[string]bool) {
 				log.Printf("cards: channel %s is bound to %s of repo %q, which is not tracked (err=%v)", bind.ChannelID, bindKind, bind.RepoKey, err)
 				continue
 			}
-			if bindKind == store.BindNightly {
+			switch bindKind {
+			case store.BindNightly:
 				b.syncNightly(ctx, d, bind.ChannelID, *repo)
-			} else {
+			case store.BindEdge:
+				b.syncEdge(ctx, d, bind.ChannelID, *repo)
+			default:
 				syncCards(ctx, b.store, b.gh, dr, d, bind.ChannelID, *repo, bindKind, time.Now())
 			}
 		}
