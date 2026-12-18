@@ -117,10 +117,51 @@ func ciCardToDiscordEmbed(card ci.Card) *discordgo.MessageEmbed {
 	return e
 }
 
-// Start opens the Discord gateway session and registers `/wimsy` slash commands.
+// The waits between StartRetry's tries: the first, doubled after each failure up to the last.
+const (
+	startRetryMin = 2 * time.Second
+	startRetryMax = 5 * time.Minute
+)
+
+// StartRetry calls Start until the gateway opens or ctx ends. A gateway that cannot open when the
+// node becomes active (no DNS yet at boot, Discord down) is tried again, as Fluxer's gateway is,
+// instead of staying closed until the next restart.
+func (b *Bot) StartRetry(ctx context.Context) {
+	retryStart(ctx, b.Start, startRetryMin, startRetryMax)
+}
+
+// retryStart runs start until it returns nil or ctx ends, logging each failure with the wait
+// before the next try; the wait starts at minWait and doubles up to maxWait.
+func retryStart(ctx context.Context, start func(context.Context) error, minWait, maxWait time.Duration) {
+	wait := minWait
+	for {
+		err := start(ctx)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		log.Printf("discord: start failed (%v); retrying in %s", err, wait)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		if wait < maxWait {
+			wait *= 2
+			if wait > maxWait {
+				wait = maxWait
+			}
+		}
+	}
+}
+
+// Start opens the Discord gateway session and registers `/wimsy` slash commands. It opens
+// nothing once parentCtx has ended (the node was demoted while a retry waited).
 func (b *Bot) Start(parentCtx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if err := parentCtx.Err(); err != nil {
+		return err
+	}
 	if b.session != nil || b.cfg.DiscordToken == "" {
 		return nil
 	}

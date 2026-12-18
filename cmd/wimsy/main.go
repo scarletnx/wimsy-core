@@ -98,10 +98,9 @@ func main() {
 			return
 		}
 		activeCtx, activeCan = context.WithCancel(ctx)
-		// Start Discord and Fluxer independently so Fluxer operates seamlessly if Discord is offline
-		if err := bot.Start(activeCtx); err != nil {
-			log.Printf("discord start error (continuing with Fluxer/web): %v", err)
-		}
+		// Start Discord and Fluxer independently so Fluxer operates seamlessly if Discord is offline;
+		// Discord's gateway is tried again until it opens (a boot before DNS left it closed for hours)
+		go bot.StartRetry(activeCtx)
 		if flx != nil {
 			if err := flx.Start(activeCtx); err != nil {
 				log.Printf("fluxer start error: %v", err)
