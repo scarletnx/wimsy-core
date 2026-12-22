@@ -18,6 +18,8 @@ type Client struct {
 	BaseURL string
 	Token   string
 	HTTP    *http.Client
+
+	last answers
 }
 
 func New(token string) *Client {
@@ -122,9 +124,18 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, dst 
 		}
 		r = bytes.NewReader(b)
 	}
+	if err := c.last.limited(time.Now()); err != nil {
+		return 0, err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, r)
 	if err != nil {
 		return 0, err
+	}
+	var had *kept
+	if method == http.MethodGet {
+		if had = c.last.get(path); had != nil {
+			req.Header.Set("If-None-Match", had.etag)
+		}
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "wimsy-go/2.0")
@@ -139,9 +150,29 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, dst 
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if had != nil && resp.StatusCode == http.StatusNotModified {
+		if dst == nil {
+			return resp.StatusCode, nil
+		}
+		return resp.StatusCode, json.Unmarshal(had.body, dst)
+	}
+	if err := c.last.refused(resp, time.Now()); err != nil {
+		return resp.StatusCode, err
+	}
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		return resp.StatusCode, &StatusError{Method: method, Path: path, Code: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+	}
+	if etag := resp.Header.Get("ETag"); etag != "" && method == http.MethodGet && dst != nil {
+		answer, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return resp.StatusCode, err
+		}
+		if err := json.Unmarshal(answer, dst); err != nil {
+			return resp.StatusCode, err
+		}
+		c.last.put(&kept{path: path, etag: etag, body: answer})
+		return resp.StatusCode, nil
 	}
 	if dst != nil && resp.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(resp.Body).Decode(dst); err != nil && err != io.EOF {
@@ -199,16 +230,20 @@ func (c *Client) ListIssues(ctx context.Context, owner, repo, state string, perP
 }
 
 // ListAllIssues lists a repository's issues and pull requests in state, the most recently updated first, a page of
-// 100 at a time up to most of them. complete is false when most cut the list short, so the caller does not take an
-// item it did not see as closed.
-func (c *Client) ListAllIssues(ctx context.Context, owner, repo, state string, most int) (out []Issue, complete bool, err error) {
+// 100 at a time up to most of them; only those updated since then, unless since is zero. complete is false when most
+// cut the list short, so the caller does not take an item it did not see as closed.
+func (c *Client) ListAllIssues(ctx context.Context, owner, repo, state string, since time.Time, most int) (out []Issue, complete bool, err error) {
 	if state == "" {
 		state = "open"
 	}
+	after := ""
+	if !since.IsZero() {
+		after = "&since=" + url.QueryEscape(since.UTC().Format(time.RFC3339))
+	}
 	for page := 1; len(out) < most; page++ {
 		var batch []Issue
-		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=100&page=%d",
-			url.PathEscape(owner), url.PathEscape(repo), url.QueryEscape(state), page)
+		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc%s&per_page=100&page=%d",
+			url.PathEscape(owner), url.PathEscape(repo), url.QueryEscape(state), after, page)
 		if err := c.getJSON(ctx, path, &batch); err != nil {
 			return nil, false, err
 		}
