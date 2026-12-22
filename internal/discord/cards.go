@@ -17,14 +17,25 @@ import (
 // (carddraw.go) and drawn again when GitHub says the item changed. Its activity (a push, a person's comment, a change
 // of state) moves it to the end of its channel, posted again before the old one is deleted; the rest is edited where
 // it is. An item closed keeps its card cardKeep, as it closed, then the card is deleted; reopened, it has one again.
+// A round asks GitHub for two lists, the open items and those closed that changed within closedSince, and then only for
+// what the cards of the items that changed show: the closed keep their cards by the hundred on a busy day, and one
+// request for each of them in each round used an account's whole limit up.
 // The first round of each start on a cards channel deletes the messages of ours no card keeps there, and webhooks'
 // (the cards GitHub Actions used to post).
 
 // cardKeep is how long a closed or merged item keeps its card, shown as it closed, before the card is deleted.
 const cardKeep = 24 * time.Hour
 
-// cardListMost is the most open issues and pull requests a round lists of one repository.
-const cardListMost = 1000
+// closedSince is how far back a round lists the closed items that changed: longer than a card is kept, so that an item
+// closed since the last round, or one whose card is kept, is on the list.
+const closedSince = cardKeep + 2*time.Hour
+
+// cardListMost is the most open issues and pull requests a round lists of one repository, cardClosedMost the most closed
+// ones; a card past the latter costs a request of its own.
+const (
+	cardListMost   = 1000
+	cardClosedMost = 3000
+)
 
 // cardHistoryMost is the most messages of a channel the first round looks through for messages no card keeps.
 const cardHistoryMost = 1000
@@ -42,7 +53,7 @@ type cardDiscord interface {
 
 // cardGitHub is GitHub as the cards list and look up items.
 type cardGitHub interface {
-	ListAllIssues(ctx context.Context, owner, repo, state string, most int) ([]github.Issue, bool, error)
+	ListAllIssues(ctx context.Context, owner, repo, state string, since time.Time, most int) ([]github.Issue, bool, error)
 	GetIssue(ctx context.Context, owner, repo string, number int) (*github.Issue, error)
 }
 
@@ -98,9 +109,10 @@ func (c cardState) String() string { return "v2|" + c.seen + "|" + c.drawn + "|"
 
 // syncCards brings one channel's cards of one repository (kind prs or issues) to what GitHub says now: a card for each
 // open item; an item that closed or merged has its card drawn so, and deleted once cardKeep has passed since it
-// closed. A round that could not list the open items whole leaves the cards of the items it did not see as they are.
+// closed. A round that could not list the open items whole leaves the cards of the items it did not see as they are; one
+// that GitHub refuses because its limit is used up ends there, and the next goes on from what is drawn.
 func syncCards(ctx context.Context, st *store.Store, gh cardGitHub, dr cardDrawer, d cardDiscord, channelID string, repo store.Repo, kind string, now time.Time) {
-	items, complete, err := gh.ListAllIssues(ctx, repo.Owner, repo.Name, "open", cardListMost)
+	items, complete, err := gh.ListAllIssues(ctx, repo.Owner, repo.Name, "open", time.Time{}, cardListMost)
 	if err != nil {
 		log.Printf("cards: %s %s in channel %s: listing the open items failed, cards left as they are: %v", repo.Key, kind, channelID, err)
 		return
@@ -111,7 +123,10 @@ func syncCards(ctx context.Context, st *store.Store, gh cardGitHub, dr cardDrawe
 			continue
 		}
 		seen[it.Number] = true
-		updateCard(ctx, st, dr, d, channelID, repo, kind, it)
+		if err := updateCard(ctx, st, dr, d, channelID, repo, kind, it); github.IsLimit(err) {
+			log.Printf("cards: %s %s in channel %s: the round ends at #%d: %v", repo.Key, kind, channelID, it.Number, err)
+			return
+		}
 	}
 	if !complete {
 		log.Printf("cards: %s %s in channel %s: more than %d open items, so the cards of items not listed are left as they are", repo.Key, kind, channelID, cardListMost)
@@ -122,21 +137,40 @@ func syncCards(ctx context.Context, st *store.Store, gh cardGitHub, dr cardDrawe
 		log.Printf("cards: %s %s in channel %s: reading the kept cards failed: %v", repo.Key, kind, channelID, err)
 		return
 	}
+	closed := map[int]*github.Issue{}
+	if !allSeen(cards, seen) {
+		// Since a full hour, so that the rounds of an hour ask for the same list and an unchanged one costs nothing.
+		list, _, err := gh.ListAllIssues(ctx, repo.Owner, repo.Name, "closed", now.Add(-closedSince).Truncate(time.Hour), cardClosedMost)
+		if err != nil {
+			log.Printf("cards: %s %s in channel %s: listing the closed items failed, their cards left as they are: %v", repo.Key, kind, channelID, err)
+			return
+		}
+		for i := range list {
+			closed[list[i].Number] = &list[i]
+		}
+	}
 	for _, c := range cards {
 		if seen[c.Number] {
 			continue
 		}
-		it, err := gh.GetIssue(ctx, repo.Owner, repo.Name, c.Number)
+		it := closed[c.Number]
+		if it == nil { // closed longer ago (this program was away), past cardClosedMost, reopened since the first list, or gone
+			it, err = gh.GetIssue(ctx, repo.Owner, repo.Name, c.Number)
+		}
+		if github.IsLimit(err) {
+			log.Printf("cards: %s %s in channel %s: the round ends at #%d: %v", repo.Key, kind, channelID, c.Number, err)
+			return
+		}
 		if err != nil {
 			log.Printf("cards: %s #%d: asking GitHub how it stands failed, its card left as it is: %v", repo.Key, c.Number, err)
 			continue
 		}
 		if it.State != "open" {
-			closed := it.UpdatedAt
+			at := it.UpdatedAt
 			if it.ClosedAt != nil {
-				closed = *it.ClosedAt
+				at = *it.ClosedAt
 			}
-			if now.Sub(closed) >= cardKeep {
+			if now.Sub(at) >= cardKeep {
 				if err := d.Remove(channelID, c.MessageID); err != nil && !isUnknownMessage(err) {
 					log.Printf("cards: %s #%d: deleting its card %s failed, tried again next round: %v", repo.Key, c.Number, c.MessageID, err)
 					continue
@@ -147,18 +181,32 @@ func syncCards(ctx context.Context, st *store.Store, gh cardGitHub, dr cardDrawe
 				continue
 			}
 		}
-		updateCard(ctx, st, dr, d, channelID, repo, kind, *it)
+		if err := updateCard(ctx, st, dr, d, channelID, repo, kind, *it); github.IsLimit(err) {
+			log.Printf("cards: %s %s in channel %s: the round ends at #%d: %v", repo.Key, kind, channelID, c.Number, err)
+			return
+		}
 	}
+}
+
+// allSeen reports whether every card's item is among seen.
+func allSeen(cards []store.TrackedCard, seen map[int]bool) bool {
+	for _, c := range cards {
+		if !seen[c.Number] {
+			return false
+		}
+	}
+	return true
 }
 
 // updateCard posts item's card, or draws it again when GitHub says it changed: moved to the end of the channel when
 // its activity changed, else edited where it is. A card deleted by hand on Discord is posted again; a card that could
-// not be drawn whole waits for the next round, as it was.
-func updateCard(ctx context.Context, st *store.Store, dr cardDrawer, d cardDiscord, channelID string, repo store.Repo, kind string, it github.Issue) {
+// not be drawn whole waits for the next round, as it was, and GitHub's error is returned; Discord's and the store's are
+// logged here.
+func updateCard(ctx context.Context, st *store.Store, dr cardDrawer, d cardDiscord, channelID string, repo store.Repo, kind string, it github.Issue) error {
 	existing, err := st.GetCard(ctx, channelID, repo.Key, kind, it.Number)
 	if err != nil {
 		log.Printf("cards: %s #%d: reading its card failed: %v", repo.Key, it.Number, err)
-		return
+		return nil
 	}
 	was := cardState{}
 	if existing != nil {
@@ -166,12 +214,14 @@ func updateCard(ctx context.Context, st *store.Store, dr cardDrawer, d cardDisco
 	}
 	updated := it.UpdatedAt.UTC().Format(time.RFC3339)
 	if existing != nil && was.seen == updated {
-		return
+		return nil
 	}
 	card, err := dr.drawCard(ctx, repo, kind, it)
 	if err != nil {
-		log.Printf("cards: %s #%d: GitHub did not answer all a card needs, drawn next round: %v", repo.Key, it.Number, err)
-		return
+		if !github.IsLimit(err) { // the round says that one, once
+			log.Printf("cards: %s #%d: GitHub did not answer all a card needs, drawn next round: %v", repo.Key, it.Number, err)
+		}
+		return err
 	}
 	now := cardState{seen: updated, drawn: embedHash(card.embed), activity: card.activity}
 	keep := func(messageID string) {
@@ -196,7 +246,7 @@ func updateCard(ctx context.Context, st *store.Store, dr cardDrawer, d cardDisco
 		// Its activity: posted at the end, then the old card deleted.
 		id, ok := post()
 		if !ok {
-			return
+			return nil
 		}
 		keep(id)
 		if err := d.Remove(channelID, existing.MessageID); err != nil && !isUnknownMessage(err) {
@@ -217,6 +267,7 @@ func updateCard(ctx context.Context, st *store.Store, dr cardDrawer, d cardDisco
 	default:
 		keep(existing.MessageID)
 	}
+	return nil
 }
 
 // purgeChannel deletes the messages of ours in channelID that keep holds none of, and webhooks', as far back as

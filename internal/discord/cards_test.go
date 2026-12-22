@@ -22,7 +22,16 @@ type fakeCardGitHub struct {
 	asked    []int
 }
 
-func (f *fakeCardGitHub) ListAllIssues(_ context.Context, _, _, _ string, _ int) ([]github.Issue, bool, error) {
+func (f *fakeCardGitHub) ListAllIssues(_ context.Context, _, _, state string, since time.Time, _ int) ([]github.Issue, bool, error) {
+	if state == "closed" {
+		var out []github.Issue
+		for _, it := range f.byNumber {
+			if it.State == "closed" && !it.UpdatedAt.Before(since) {
+				out = append(out, it)
+			}
+		}
+		return out, true, nil
+	}
 	return f.open, f.complete, f.listErr
 }
 

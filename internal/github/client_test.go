@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // ListAllIssues reads every page; one cut short by most says it is not complete.
@@ -27,13 +28,13 @@ func TestListAllIssuesPages(t *testing.T) {
 	c := New("")
 	c.BaseURL = srv.URL
 
-	all, complete, err := c.ListAllIssues(context.Background(), "o", "r", "open", 1000)
+	all, complete, err := c.ListAllIssues(context.Background(), "o", "r", "open", time.Time{}, 1000)
 	if err != nil || !complete || len(all) != total || len(pages) != 3 {
 		t.Fatalf("whole list: got %d items, complete=%v, pages %v, err=%v", len(all), complete, pages, err)
 	}
 
 	pages = nil
-	cut, complete, err := c.ListAllIssues(context.Background(), "o", "r", "open", 150)
+	cut, complete, err := c.ListAllIssues(context.Background(), "o", "r", "open", time.Time{}, 150)
 	if err != nil || complete || len(cut) != 200 || len(pages) != 2 {
 		t.Fatalf("cut list: got %d items, complete=%v, pages %v, err=%v", len(cut), complete, pages, err)
 	}
