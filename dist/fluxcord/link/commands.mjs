@@ -34,18 +34,22 @@ export function parse(content, inDm, botId) {
   return null;
 }
 
-export function help(botName) {
+// said before anyone links, while the account list is on (list.mjs)
+const PUBLIC = "The link is shown on the public account list on both servers; `unlink` takes it off.";
+
+export function help(botName, listed = false) {
   return `Link your Discord and Fluxer accounts, so a mention of you on one side pings you on the other:
 1. On one side, send me \`link\` by direct message, or \`@${botName} link\` in a channel.
 2. I send you a code by direct message, good for ${CODE_MINUTES} minutes, and where to send it.
 3. Send that code by direct message to me on the other side, from your account there.
-\`unlink\` takes the link away, \`whois\` says what you are linked to (\`@${botName} whois @someone\` in a channel, for them).`;
+\`unlink\` takes the link away, \`whois\` says what you are linked to (\`@${botName} whois @someone\` in a channel, for them).` + (listed ? `\n${PUBLIC}` : "");
 }
 
 // handle(platform, message): bots maps each platform to its bot's { id, name }; onLink(discord, fluxer) runs after
 // each link made (the role sync), and its failure is said without undoing the link; onChange() after each link made or
-// taken away (the account list)
-export function makeHandler({ store, codes, bots, log = () => {}, onLink = async () => {}, onChange = () => {} }) {
+// taken away (the account list); listed: the account list is on, so a link is public
+export function makeHandler({ store, codes, bots, log = () => {}, onLink = async () => {}, onChange = () => {},
+  listed = false }) {
   return async function handle(platform, message) {
     if (message.author?.bot || message.webhookId) return;
     const inDm = !message.guildId;
@@ -60,7 +64,7 @@ export function makeHandler({ store, codes, bots, log = () => {}, onLink = async
       const code = codes.issue(platform, user.id, nameOf(user));
       const steps = `Now, from your ${NAMES[there]} account, DM ${bots[there].name} this code: ${code} (valid ` +
         `${CODE_MINUTES} min). It links that account to this ${NAMES[platform]} one, ${nameOf(user)}; if you did not ` +
-        "ask for it, do nothing.";
+        "ask for it, do nothing." + (listed ? ` ${PUBLIC}` : "");
       try {
         await dm(steps);
       } catch (e) {
@@ -89,7 +93,7 @@ export function makeHandler({ store, codes, bots, log = () => {}, onLink = async
       return;
     }
     if (cmd.word === "help") {
-      await reply(help(bots[platform].name));
+      await reply(help(bots[platform].name, listed));
       return;
     }
     // a direct message that is no command: a code coming back
