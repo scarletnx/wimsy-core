@@ -21,7 +21,7 @@ export function who(message, listed, bridge) {
   const tag = tagOf(message.author.username);
   if (tag === null) return { why: "its name carries no account tag" };
   const text = listed
-    .filter(m => m.author.id === bridge && !m.webhook_id && m.content.startsWith(HEADER))
+    .filter(m => m.author.id === bridge && !m.webhook_id && m.content.startsWith(`${HEADER}:`))
     .map(m => m.content).join("\n");
   const found = [...text.matchAll(LINE)].filter(l => l[1] === tag);
   if (found.length !== 1) return { why: `${tag} is on the list ${found.length} times` };

@@ -111,7 +111,7 @@ console.log("ok   a linked Fluxer account's mention is its Discord account's; an
 
 // A copy's name: the display name, with the account's own tag beside it (patches/0002), so a name another account
 // took shows whose account wrote it; on Discord a username alone (discriminator "0") is the tag
-const { renderIdentity, fluxerCopyName } = await import(pathToFileURL(path.join(src, "utils/pipeline/render.js")).href);
+const { renderIdentity, copyName } = await import(pathToFileURL(path.join(src, "utils/pipeline/render.js")).href);
 const F = { discord: "[D]", fluxer: "[F]" };
 const fluxerCopy = (display, username, discriminator) => ({
   platform: "fluxer",
@@ -142,9 +142,24 @@ for (const name of ["robert#1234", "DraVee (@robert#1234)"]) {
   hook.author.globalName = name;
   assert.equal((await renderIdentity(hook, F)).username, `${name} (webhook)`);
 }
-assert.equal(fluxerCopyName({ webhookId: "8" }, "robert#1234"), "robert#1234 (webhook)");
+assert.equal(copyName("fluxer", { webhookId: "8" }, "robert#1234"), "robert#1234 (webhook)");
+// a Discord webhook's copy is left alone, unless its name could be a Fluxer tag's
+assert.equal(copyName("discord", { webhookId: "8" }, "GitHub"), "GitHub");
+assert.equal(copyName("discord", { webhookId: "8" }, "x (@robert#1234)"), "x (@robert#1234) (webhook)");
 // ThreadMirror's name for a forum post's first message
-assert.equal(fluxerCopyName({ author: { username: "robert", discriminator: "1234" } }, "DraVee"), "DraVee (@robert#1234)");
-assert.match(fs.readFileSync(path.join(src, "utils/ThreadMirror.js"), "utf8"), /fluxerCopyName\(headMessage, guildUser\?\.displayName/);
+assert.equal(copyName("fluxer", { author: { username: "robert", discriminator: "1234" } }, "DraVee"), "DraVee (@robert#1234)");
+// and between Discord forums it carries the Discord username, never the display name alone
+assert.equal(copyName("discord", { author: { username: "liz", discriminator: "0" } }, "robert#1234"), "robert#1234 (@liz)");
+// a Discord bot's discriminator stays off, so its tag is none a reader takes
+assert.equal(copyName("discord", { author: { username: "robert", discriminator: "1234", tag: "robert#1234" } }, "hi"), "hi (@robert)");
+assert.match(fs.readFileSync(path.join(src, "utils/ThreadMirror.js"), "utf8"), /copyName\("fluxer", headMessage, guildUser\?\.displayName[\s\S]*/);
+assert.match(fs.readFileSync(path.join(src, "utils/ThreadMirror.js"), "utf8"), /copyName\("discord", headMessage, /);
 console.log("ok   a Fluxer webhook's copy says it is one; a forum post's first message carries its author's tag");
+// A username that would end its tag as another account's (fuddlesworth's example): no tag at all
+const forged = (await renderIdentity(fluxerCopy("hi", "x (@phee", "0000"), F)).username;
+assert.equal(forged, "[F] hi (unverified)");
+for (const [user, disc] of [["a b", "0001"], ["phee#0000", "0001"], ["a\nphee", "0001"], ["phee", "1) (@x"]]) {
+  assert.ok((await renderIdentity(fluxerCopy("hi", user, disc), F)).username.endsWith(" (unverified)"), `${user} ${disc}`);
+}
+console.log("ok   a username that could end as another's tag gives a copy no reader takes for a tag");
 fs.rmSync(dir, { recursive: true, force: true });
