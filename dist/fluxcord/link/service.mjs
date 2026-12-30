@@ -4,7 +4,7 @@
 // The bridge's account links, answered by the same bots as Fluxcord on a gateway session of their own
 // (docs/FLUXCORD.md); what it answers is commands.mjs, and with fluxcord_link_listen who wrote a bridged message
 // (bridged.mjs), and with fluxcord_link_discord_guild and fluxcord_link_fluxer_guild a linked person's twinned roles
-// (roles.mjs). Installed in Fluxcord's folder (wimsy/), whose discord.js and @fluxerjs/core it uses, and whose
+// (roles.mjs), and with fluxcord_link_list_channel the public account list (list.mjs). Installed in Fluxcord's folder (wimsy/), whose discord.js and @fluxerjs/core it uses, and whose
 // config.js gives the tokens.
 import { Client as DiscordClient, GatewayIntentBits, Partials, Events as DiscordEvents } from "discord.js";
 import { Client as FluxerClient, Events as FluxerEvents } from "@fluxerjs/core";
@@ -15,6 +15,7 @@ import { Codes, LinkStore } from "./links.mjs";
 import { makeHandler } from "./commands.mjs";
 import { readSecret, serve } from "./bridged.mjs";
 import { RoleSync } from "./roles.mjs";
+import { AccountList, channelIo, REFRESH_MS } from "./list.mjs";
 
 function log(...args) {
   console.log("fluxcord-link:", ...args);
@@ -32,6 +33,17 @@ if (Boolean(DG) !== Boolean(FG)) {
 }
 const rolesFile = process.env.FLUXCORD_LINK_ROLES_STATE ||
   path.join(process.env.FLUXCORD_DATA_DIR || "/var/db/fluxcord", "mirror-state.json");
+
+// The public account list: the Discord channel turns it on, its Fluxer twin is beside it
+const listIn = { discord: process.env.FLUXCORD_LINK_LIST_CHANNEL || "", fluxer: process.env.FLUXCORD_LINK_LIST_FLUXER_CHANNEL || "" };
+for (const [side, id] of Object.entries(listIn)) {
+  const name = side === "discord" ? "fluxcord_link_list_channel" : "fluxcord_link_list_fluxer_channel";
+  if (id && !/^\d{17,20}$/.test(id)) throw new Error(`${name} is "${id}": not a channel id (17 to 20 digits)`);
+}
+if (listIn.fluxer && !listIn.discord) {
+  throw new Error(`fluxcord_link_list_fluxer_channel is "${listIn.fluxer}" and fluxcord_link_list_channel is unset: ` +
+    "the Discord channel turns the list on");
+}
 
 const discord = new DiscordClient({
   // the members intent (privileged: on in the developer portal) only with the role sync, which reads role changes
@@ -70,7 +82,30 @@ const roles = DG ? new RoleSync({
 log(roles ? `roles: Discord ${DG} to Fluxer ${FG}, twins from ${rolesFile}` :
   "roles: off (fluxcord_link_discord_guild and fluxcord_link_fluxer_guild unset)");
 
-const handle = makeHandler({ store, codes: new Codes(), bots, log,
+const apis = {
+  discord: {
+    recent: id => discord.rest.get(`/channels/${id}/messages`, { query: new URLSearchParams({ limit: "100" }) }),
+    post: (path, body) => discord.rest.post(path, { body }),
+    patch: (path, body) => discord.rest.patch(path, { body }),
+    del: path => discord.rest.delete(path),
+  },
+  fluxer: {
+    recent: id => fluxer.rest.get(`/channels/${id}/messages?limit=100`),
+    post: (path, body) => fluxer.rest.post(path, { body }),
+    patch: (path, body) => fluxer.rest.patch(path, { body }),
+    del: path => fluxer.rest.delete(path),
+  },
+};
+const list = listIn.discord ? new AccountList({
+  store, log,
+  lookup: id => fluxer.rest.get(`/users/${id}`),
+  sides: Object.entries(listIn).filter(([, id]) => id)
+    .map(([platform, id]) => ({ platform, io: channelIo(apis[platform], id, () => bots[platform].id) })),
+}) : null;
+log(list ? `list: Discord channel ${listIn.discord}, Fluxer channel ${listIn.fluxer || "none"}` :
+  "list: off (fluxcord_link_list_channel unset)");
+
+const handle = makeHandler({ store, codes: new Codes(), bots, log, onChange: () => list?.refresh(),
   onLink: roles ? async d => roles.member(d) : undefined });
 const roleChange = (what, member) => {
   if (roles && member.guild?.id === DG && store.find("discord", member.id)) {
@@ -83,8 +118,21 @@ discord.on(DiscordEvents.GuildMemberUpdate, (before, after) => {
   if (before.partial || was !== is) roleChange("a role change", after);
 });
 discord.on(DiscordEvents.GuildMemberAdd, m => roleChange("joining", m));
-let up = 0; // both bots up: one full pass of the role sync
-const ready = () => ++up === 2 && roles && roles.all().catch(e => log(`roles: full pass failed: ${e.message}`));
+if (list) {
+  // posted again when deleted
+  discord.on(DiscordEvents.MessageDelete, m => m.channelId === listIn.discord && list.refresh());
+  fluxer.on(FluxerEvents.MessageDelete, m => m.channelId === listIn.fluxer && list.refresh());
+  fluxer.on(FluxerEvents.MessageCreate, m => m.webhookId || list.seen(m.author));
+}
+let up = 0; // both bots up: one full pass of the role sync, and the list written and then hourly
+const ready = () => {
+  if (++up !== 2) return;
+  roles?.all().catch(e => log(`roles: full pass failed: ${e.message}`));
+  if (list) {
+    list.refresh();
+    setInterval(() => list.refresh(), REFRESH_MS);
+  }
+};
 discord.on(DiscordEvents.MessageCreate, m => bots.discord.id && handle("discord", m).catch(e => log("discord:", e)));
 discord.once(DiscordEvents.ClientReady, c => {
   bots.discord = { id: c.user.id, name: c.user.username };
