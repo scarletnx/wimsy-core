@@ -90,9 +90,10 @@ type Comment struct {
 }
 
 type ReleaseAsset struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-	Size               int64  `json:"size"`
+	Name               string    `json:"name"`
+	BrowserDownloadURL string    `json:"browser_download_url"`
+	Size               int64     `json:"size"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 type Release struct {

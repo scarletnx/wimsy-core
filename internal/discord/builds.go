@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/scarletnx/wimsy-core/internal/github"
@@ -75,10 +77,16 @@ func (i *icons) load(emojis []*discordgo.Emoji) {
 	i.mu.Unlock()
 }
 
+// assetCommit is the commit a release file's name says it was made from: xspe-<commit>-linux-arm64.tar.gz.
+var assetCommit = regexp.MustCompile(`^[A-Za-z]+-([0-9a-f]{7,40})-`)
+
 // releaseFile is a release file the downloads list: its system, what it is for (its architecture, as its name says
 // it), its kind of file and its address.
 type releaseFile struct {
 	system, arch, ext, url string
+	// commit is the one its name says, "" for none; at is when the file was last uploaded
+	commit string
+	at     time.Time
 }
 
 // fileOf reads a release file's name: xspe-<commit>-linux-arm64.tar.gz, ScarletNX-windows-x86_64.zip. ok is false
@@ -103,6 +111,10 @@ func fileOf(a github.ReleaseAsset) (f releaseFile, ok bool) {
 					f.system = p.name
 					f.arch = strings.Join(words[i+1:], "-")
 					f.url = a.BrowserDownloadURL
+					f.at = a.UpdatedAt
+					if m := assetCommit.FindStringSubmatch(a.Name); m != nil {
+						f.commit = m[1]
+					}
 					return f, true
 				}
 			}
@@ -111,9 +123,15 @@ func fileOf(a github.ReleaseAsset) (f releaseFile, ok bool) {
 	return f, false
 }
 
+// older says whether f was made from another commit than the release's (either may be a short hash).
+func (f releaseFile) older(commit string) bool {
+	return f.commit != "" && commit != "" && !strings.HasPrefix(commit, f.commit) && !strings.HasPrefix(f.commit, commit)
+}
+
 // downloadLines are a release's downloads, a line per system: its emoji, its name, its kind of file when it has one
-// kind, and each file linked by its architecture.
-func (b *Bot) downloadLines(r *github.Release) []string {
+// kind, and each file linked by its architecture. With the release's commit, a file whose name says another one is
+// marked with that commit and its day: a rolling release keeps the last file of a system whose build failed.
+func (b *Bot) downloadLines(r *github.Release, commit ...string) []string {
 	bySystem := map[string][]releaseFile{}
 	for _, a := range r.Assets {
 		if f, ok := fileOf(a); ok {
@@ -138,6 +156,13 @@ func (b *Bot) downloadLines(r *github.Release) []string {
 				text = strings.TrimSpace(f.arch + " " + f.ext)
 			}
 			links[i] = fmt.Sprintf("[%s](%s)", text, f.url)
+			if len(commit) > 0 && f.older(commit[0]) {
+				links[i] += fmt.Sprintf(" (old: `%.7s`", f.commit)
+				if !f.at.IsZero() {
+					links[i] += ", " + f.at.UTC().Format("2006-01-02")
+				}
+				links[i] += ")"
+			}
 		}
 		line := p.name
 		if len(exts) == 1 && files[0].arch != "" {

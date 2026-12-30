@@ -58,3 +58,28 @@ func TestSyncEdgeCard(t *testing.T) {
 		t.Fatalf("the edge binding drew nightly cards: %+v", n)
 	}
 }
+
+// The rolling release keeps the last file of a system whose build failed: the card says which are older than edge's
+// commit, with that commit and the file's day.
+func TestSyncEdgeCardMarksOldFiles(t *testing.T) {
+	ctx := context.Background()
+	b, st, fake := testBot(t, "scarletnx/xspe")
+	repo, _ := st.ResolveRepo(ctx, "scarletnx/xspe")
+	fake.set("/repos/scarletnx/xspe/releases", `[{"tag_name":"edge","name":"edge","html_url":"https://g/edge","prerelease":true,
+  "published_at":"2026-12-30T10:00:00Z","assets":[
+    {"name":"xspe-013b1ec-linux-x86_64.tar.gz","browser_download_url":"https://g/new","updated_at":"2026-12-30T10:00:00Z"},
+    {"name":"xspe-dd7a751-linux-armhf.tar.gz","browser_download_url":"https://g/old","updated_at":"2026-12-28T03:00:00Z"}]}]`)
+	fake.set("/repos/scarletnx/xspe/commits/edge", `{"sha":"013b1eca9dbf0000"}`)
+	d := newFakeCardDiscord()
+	b.syncEdge(ctx, d, "edgechan", *repo)
+	desc := ""
+	if e := d.posted["m001"]; e != nil {
+		desc = e.Description
+	}
+	if !strings.Contains(desc, "[armhf](https://g/old) (old: `dd7a751`, 2026-12-28)") {
+		t.Fatalf("the older file is not marked: %q", desc)
+	}
+	if strings.Count(desc, "(old:") != 1 || !strings.Contains(desc, "(https://g/new)") {
+		t.Fatalf("the current file is marked, or missing: %q", desc)
+	}
+}
