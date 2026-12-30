@@ -21,6 +21,7 @@ class Reader(unittest.TestCase):
         for side in ('discord', 'fluxer'):
             listed = [{'author': {'id': bridge}, 'content': c} for c in CASES['list'][side]]
             listed.append({'author': {'id': '1'}, 'content': CASES['forged']})
+            listed.append({'author': {'id': bridge}, 'content': CASES['later']})
             for name, discord in CASES['names']:
                 message = {'webhook_id': '5', 'application_id': bridge, 'author': {'username': name}}
                 self.assertEqual(fluxer_list.who(message, listed, bridge)[0], discord, name)

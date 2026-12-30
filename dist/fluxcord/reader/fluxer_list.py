@@ -31,7 +31,7 @@ def who(message, listed, bridge):
     text = '\n'.join(
         m['content']
         for m in listed
-        if m['author']['id'] == bridge and not m.get('webhook_id') and m['content'].startswith(HEADER)
+        if m['author']['id'] == bridge and not m.get('webhook_id') and m['content'].startswith(f'{HEADER}:')
     )
     found = [discord for t, discord in LINE.findall(text) if t == tag]
     if len(found) != 1:

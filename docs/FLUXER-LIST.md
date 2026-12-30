@@ -20,9 +20,15 @@ The tag is the Fluxer username with its four digits, `0000` too. The first id is
 
     ^([^\s()@#]+#\d{4}) (?:<@!?)?(\d{17,20})>? (?:<@!?)?(\d{17,20})>?$
 
+Fluxer's own rule for a username is 1 to 32 ASCII letters, digits or underscores, with four digits of discriminator
+(<https://docs.fluxer.com/http-api/users/>). The bridge does not rest on that, since another instance may differ: a
+username holding a space, `(`, `)`, `@` or `#` could end a copy's name, or break a line, as another account's tag. Such
+an account is left off the list, which the log says, and its copies end in ` (unverified)`. A Discord account is shown
+by its username alone, never `#discriminator`, so it never reads as a Fluxer tag.
+
 The bot writes it at its start, after each `link` and `unlink`, once an hour, after a deletion, and at once when a
 Fluxer message shows that a listed tag is another account's now, or a listed account has a new tag. A tag it cannot
-look up is left off.
+look up is left off and asked again a minute later.
 
 ## Who wrote a message: four checks
 
@@ -30,7 +36,8 @@ look up is left off.
 2. Its name (`author.username`) carries a tag: if it ends in `)` and holds ` (@`, the tag is what stands after the last
    ` (@`; else the whole name, a leading `[...] ` (the side's indicator) taken off. A name of 80 characters, Discord's
    limit, may be cut and is not read.
-3. That tag is on the list exactly once, in messages whose author is the bridge's bot.
+3. That tag is on the list exactly once, in messages whose author is the bridge's bot and whose text opens with
+   `Fluxer account list v1:` (the colon too: a later format is not read).
 4. Then the writer is that line's Discord account. Anything else is unverified: data from an unknown author, whatever
    name it shows.
 

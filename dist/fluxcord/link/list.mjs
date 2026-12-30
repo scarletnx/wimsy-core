@@ -17,6 +17,9 @@ export function fluxerTag(user) {
   return `${user.username}#${String(user.discriminator ?? "0").padStart(4, "0")}`;
 }
 
+// a tag a reader can take: a username with a space, a bracket, "@" or "#" in it could read as another account's line
+const TAG = /^[^\s()@#]+#\d{4}$/;
+
 // The list's messages for one side: each id is written as a mention on its own side
 export function pages(platform, entries, max = MAX_LETTERS) {
   const out = [INTRO];
@@ -67,14 +70,17 @@ export class AccountList {
 
   // one write at a time, in the order asked
   run(task) {
-    this.queue = this.queue.then(task).catch(e => {
-      this.log(`list: not written (${e.message}): tried again in ${this.retryMs / 1000} s`);
-      this.retry ??= setTimeout(() => {
-        this.retry = null;
-        this.refresh();
-      }, this.retryMs).unref();
-    });
+    this.queue = this.queue.then(task).catch(e => this.later(`not written (${e.message})`));
     return this.queue;
+  }
+
+  // one refresh more, retryMs from now
+  later(why) {
+    this.log(`list: ${why}: tried again in ${this.retryMs / 1000} s`);
+    this.retry ??= setTimeout(() => {
+      this.retry = null;
+      this.refresh();
+    }, this.retryMs).unref();
   }
 
   async write() {
@@ -85,35 +91,46 @@ export class AccountList {
   refresh() {
     return this.run(async () => {
       const found = new Map();
+      let failed = 0;
       for (const { discord, fluxer } of this.store.links) {
         try {
           const user = await this.lookup(fluxer);
           if (!user?.username) throw new Error("Fluxer gave no username");
-          found.set(fluxer, { tag: fluxerTag(user), fluxer, discord });
+          const tag = fluxerTag(user);
+          if (!TAG.test(tag)) {
+            this.log(`list: fluxer ${fluxer} left off, ${JSON.stringify(tag)} is no tag a reader takes`);
+            continue;
+          }
+          found.set(fluxer, { tag, fluxer, discord });
         } catch (e) {
+          failed++;
           this.log(`list: fluxer ${fluxer} left off, its tag could not be looked up: ${e.message}`);
         }
       }
       this.entries = found;
       await this.write();
+      if (failed) this.later(`${failed} tags not looked up`);
     });
   }
 
-  // A Fluxer message's author. A listed tag that is another account's now, or a listed account under a new tag, takes
-  // the old line off at once and then asks every tag again: a freed name must not read as its old owner
+  // A Fluxer message's author. A listed tag that is another account's now, or a listed account under a new tag (letter
+  // case too, as readers compare it), takes the old line off at once and then asks every tag again: a freed name must
+  // not read as its old owner. Looked at in turn with the writes, so a list being filled is not missed
   seen(author) {
     if (!author?.username) return undefined;
     const tag = fluxerTag(author);
-    const stale = [...this.entries.values()].filter(e =>
-      (e.tag.toLowerCase() === tag.toLowerCase()) !== (e.fluxer === author.id));
-    if (!stale.length) return undefined;
-    this.run(async () => {
+    let moved = false;
+    const done = this.run(async () => {
+      const stale = [...this.entries.values()].filter(e =>
+        e.fluxer === author.id ? e.tag !== tag : e.tag.toLowerCase() === tag.toLowerCase());
+      if (!stale.length) return;
+      moved = true;
       for (const e of stale) {
         this.log(`list: ${e.tag} of fluxer ${e.fluxer} is off: fluxer ${author.id} writes as ${tag} now`);
         this.entries.delete(e.fluxer);
       }
       await this.write();
     });
-    return this.refresh();
+    return done.then(() => (moved ? this.refresh() : undefined));
   }
 }

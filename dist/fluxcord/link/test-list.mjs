@@ -125,8 +125,10 @@ await check("a tag that cannot be looked up is left off, and said", async () => 
 await check("a freed tag a stranger writes under leaves its old owner at once, lookups failing too", async () => {
   const w = world(users(), links());
   await w.list.refresh();
-  assert.equal(w.list.seen({ id: F1, username: "dravee", discriminator: "0001" }), undefined);
-  assert.equal(w.list.seen({ id: F3, username: "nobody", discriminator: "0001" }), undefined);
+  w.d.calls.length = 0;
+  await w.list.seen({ id: F1, username: "dravee", discriminator: "0001" });
+  await w.list.seen({ id: F3, username: "nobody", discriminator: "0001" });
+  assert.deepEqual(w.d.calls, []);
   // the old owner is renamed and cannot be looked up yet; the stranger writes under the freed name, another case
   w.list.lookup = async () => {
     throw new Error("down");
@@ -145,6 +147,44 @@ await check("a listed account under a new tag is listed under it", async () => {
   u[F1] = { username: "robert", discriminator: "0001" };
   await w.list.seen({ id: F1, ...u[F1] });
   assert.ok(w.d.mine()[0].includes(`robert#0001 ${F1}`) && !w.d.mine()[0].includes("dravee"));
+});
+
+await check("a rename by letter case alone is listed at once; a message during the first fill is not missed", async () => {
+  const u = users();
+  const w = world(u, links());
+  await w.list.refresh();
+  u[F1] = { username: "DraVee", discriminator: "0001" };
+  await w.list.seen({ id: F1, ...u[F1] });
+  assert.ok(w.d.mine()[0].includes(`DraVee#0001 ${F1}`));
+  const early = world(users(), links());
+  early.list.refresh();
+  await early.list.seen({ id: F3, username: "dravee", discriminator: "0001" });
+  assert.match(early.lines.join("\n"), new RegExp(`dravee#0001 of fluxer ${F1} is off`));
+});
+
+await check("a username that would read as another's tag, or break a line, is left off and said", async () => {
+  for (const username of ["x (@phee", `a\nphee#0000 ${F3} <@${D1}>`]) {
+    const w = world({ ...users(), [F1]: { username, discriminator: "0000" } }, links());
+    await w.list.refresh();
+    assert.deepEqual(w.d.mine()[0].split("\n").slice(2), [`phee#0000 ${F2} <@${D2}>`]);
+    assert.match(w.lines.join("\n"), new RegExp(`fluxer ${F1} left off, .* is no tag a reader takes`));
+  }
+});
+
+await check("a lookup that fails is tried again, and the account comes back by itself", async () => {
+  const u = users();
+  const phee = u[F2];
+  delete u[F2];
+  const w = world(u, links());
+  w.list.retryMs = 10;
+  await w.list.refresh();
+  assert.ok(!w.d.mine()[0].includes("phee"));
+  u[F2] = phee;
+  const keep = setTimeout(() => {}, 100);
+  await new Promise(ok => setTimeout(ok, 50));
+  await w.list.queue;
+  clearTimeout(keep);
+  assert.ok(w.d.mine()[0].includes("phee#0000"));
 });
 
 await check("a write that fails is said and tried again; without the bot's id nothing is posted", async () => {

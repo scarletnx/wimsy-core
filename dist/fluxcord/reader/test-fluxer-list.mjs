@@ -16,6 +16,7 @@ for (const platform of ["discord", "fluxer"]) {
   const listed = [
     ...c.list[platform].map(content => ({ author: { id: c.bridge }, content })),
     { author: { id: "1" }, content: c.forged },
+    { author: { id: c.bridge }, content: c.later },
   ];
   for (const [name, discord] of c.names) {
     const message = { webhook_id: "5", application_id: c.bridge, author: { username: name } };
