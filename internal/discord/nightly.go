@@ -161,7 +161,7 @@ func (b *Bot) nightlyEmbeds(ctx context.Context, repo store.Repo) (nightly, main
 			}
 			sb.WriteString("\n\n" + changes)
 		}
-		sb.WriteString("\n\n**Downloads**\n" + strings.Join(b.downloadLines(mainBuild), "\n"))
+		sb.WriteString("\n\n**Downloads**\n" + strings.Join(b.downloadLines(mainBuild, sha), "\n"))
 		main = &discordgo.MessageEmbed{Title: mainTitle, URL: mainBuild.HTMLURL, Description: cutLines(sb.String(), embedDescription), Color: colorMainBlue}
 		return nightly, main, shown, nil
 	}
