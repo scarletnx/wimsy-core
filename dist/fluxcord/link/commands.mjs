@@ -43,8 +43,9 @@ export function help(botName) {
 }
 
 // handle(platform, message): bots maps each platform to its bot's { id, name }; onLink(discord, fluxer) runs after
-// each link made (the role sync), and its failure is said without undoing the link
-export function makeHandler({ store, codes, bots, log = () => {}, onLink = async () => {} }) {
+// each link made (the role sync), and its failure is said without undoing the link; onChange() after each link made or
+// taken away (the account list)
+export function makeHandler({ store, codes, bots, log = () => {}, onLink = async () => {}, onChange = () => {} }) {
   return async function handle(platform, message) {
     if (message.author?.bot || message.webhookId) return;
     const inDm = !message.guildId;
@@ -73,6 +74,7 @@ export function makeHandler({ store, codes, bots, log = () => {}, onLink = async
     }
     if (cmd.word === "unlink") {
       const gone = store.unlink(platform, user.id);
+      if (gone) onChange();
       log(gone ? `${platform} ${user.id} unlinked from ${there} ${gone[there]}` : `${platform} ${user.id} unlink: none`);
       await reply(gone ? `Unlinked from the ${NAMES[there]} account ${gone[there]}.` : "You are linked to nothing.");
       return;
@@ -99,6 +101,7 @@ export function makeHandler({ store, codes, bots, log = () => {}, onLink = async
     }
     const [discord, fluxer] = platform === "discord" ? [user.id, r.from.id] : [r.from.id, user.id];
     const replaced = store.link(discord, fluxer);
+    onChange();
     log(`linked discord ${discord} and fluxer ${fluxer}` + (replaced.length ? `, replacing ${JSON.stringify(replaced)}` : ""));
     await reply(`Linked: this ${NAMES[platform]} account, ${nameOf(user)}, and the ${NAMES[r.from.platform]} account ` +
       `${r.from.name} are one person to the bridge now: a mention of you on either side pings you on the other.` +

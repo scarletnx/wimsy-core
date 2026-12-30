@@ -154,6 +154,21 @@ await check("whois, unlink and help in the mention form", async () => {
   assert.equal(store.find("discord", "111"), null);
 });
 
+await check("the account list is told of each link made and taken away, and of nothing else", async () => {
+  const store = new LinkStore(path.join(dir, "links-change.json"));
+  let changes = 0;
+  const handle = makeHandler({ store, codes: new Codes(), bots, onChange: () => changes++ });
+  const asked = msg({ content: "<@50> link" });
+  await handle("discord", asked);
+  await handle("fluxer", msg({ id: "999", guild: null, content: "ZZZZZZZZ" }));
+  await handle("discord", msg({ content: "<@50> unlink" }));
+  assert.equal(changes, 0);
+  await handle("fluxer", msg({ id: "999", guild: null, content: asked.sent.dms[0].match(/code: ([A-Z2-9]{8})/)[1] }));
+  assert.equal(changes, 1);
+  await handle("discord", msg({ content: "<@50> unlink" }));
+  assert.equal(changes, 2);
+});
+
 fs.rmSync(dir, { recursive: true, force: true });
 if (failed) {
   console.log(`test-commands.mjs: ${failed} failed`);
