@@ -169,6 +169,19 @@ await check("the account list is told of each link made and taken away, and of n
   assert.equal(changes, 2);
 });
 
+await check("with the account list on, the code's message and help say that the link is public; off, they do not", async () => {
+  for (const listed of [true, false]) {
+    const store = new LinkStore(path.join(dir, `links-public-${listed}.json`));
+    const handle = makeHandler({ store, codes: new Codes(), bots, listed });
+    const link = msg({ content: "<@50> link" }), ask = msg({ content: "<@50> help" });
+    await handle("discord", link);
+    await handle("discord", ask);
+    for (const said of [link.sent.dms[0], ask.sent.replies[0]]) {
+      assert.equal(said.includes("shown on the public account list on both servers; `unlink` takes it off."), listed, said);
+    }
+  }
+});
+
 fs.rmSync(dir, { recursive: true, force: true });
 if (failed) {
   console.log(`test-commands.mjs: ${failed} failed`);

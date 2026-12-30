@@ -105,7 +105,7 @@ const list = listIn.discord ? new AccountList({
 log(list ? `list: Discord channel ${listIn.discord}, Fluxer channel ${listIn.fluxer || "none"}` :
   "list: off (fluxcord_link_list_channel unset)");
 
-const handle = makeHandler({ store, codes: new Codes(), bots, log, onChange: () => list?.refresh(),
+const handle = makeHandler({ store, codes: new Codes(), bots, log, onChange: () => list?.refresh(), listed: Boolean(list),
   onLink: roles ? async d => roles.member(d) : undefined });
 const roleChange = (what, member) => {
   if (roles && member.guild?.id === DG && store.find("discord", member.id)) {
