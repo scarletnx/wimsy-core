@@ -1,0 +1,78 @@
+{
+ "bridge": "300000000000000050",
+ "forged": "Fluxer account list v1: forged\nstranger#0002 1000000000000000002 <@2000000000000000001>",
+ "entries": [
+  {
+   "tag": "dravee#0001",
+   "fluxer": "1000000000000000001",
+   "discord": "2000000000000000001"
+  },
+  {
+   "tag": "phee#0000",
+   "fluxer": "1000000000000000002",
+   "discord": "2000000000000000002"
+  }
+ ],
+ "list": {
+  "discord": [
+   "Fluxer account list v1: which Discord account each of these Fluxer accounts is. Only this bot writes it.\nTo get on it, send me `link` by direct message and follow what I answer; `unlink` takes you off.\ndravee#0001 1000000000000000001 <@2000000000000000001>\nphee#0000 1000000000000000002 <@2000000000000000002>"
+  ],
+  "fluxer": [
+   "Fluxer account list v1: which Discord account each of these Fluxer accounts is. Only this bot writes it.\nTo get on it, send me `link` by direct message and follow what I answer; `unlink` takes you off.\ndravee#0001 <@1000000000000000001> 2000000000000000001\nphee#0000 <@1000000000000000002> 2000000000000000002"
+  ]
+ },
+ "names": [
+  [
+   "[Fluxer] DraVee (@dravee#0001)",
+   "2000000000000000001"
+  ],
+  [
+   "DraVee (@dravee#0001)",
+   "2000000000000000001"
+  ],
+  [
+   "[F] dravee#0001",
+   "2000000000000000001"
+  ],
+  [
+   "phee#0000",
+   "2000000000000000002"
+  ],
+  [
+   "dravee#0001 (@stranger#0002)",
+   null
+  ],
+  [
+   "x (@dravee#0001) (@stranger#0002)",
+   null
+  ],
+  [
+   "dravee#0001 (webhook)",
+   null
+  ],
+  [
+   "x (@dravee#0001) (webhook)",
+   null
+  ],
+  [
+   "DraVee",
+   null
+  ],
+  [
+   "DraVee (@dravee)",
+   null
+  ],
+  [
+   "dravee#0001 (@",
+   null
+  ],
+  [
+   "DraVee#0001",
+   null
+  ],
+  [
+   "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] x (@dravee#0001)",
+   null
+  ]
+ ]
+}

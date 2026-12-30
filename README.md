@@ -24,6 +24,11 @@ Single static binary (`freebsd/amd64` for `devola` + `linux/amd64` for `zero`) r
   - `POST /mcp` and `GET /mcp/docs` — documented JSON-RPC 2.0 MCP server (`list_reports`, `get_report`, `search_reports`, `get_status`, `list_repos`, `ci_dispatch`, `ci_jobs`, `ci_pipelines`); `ci_dispatch` only with `WIMSY_MCP_TOKEN` set and sent as a bearer token
 - **Built-in TLS IRC <-> Discord bridge:** binds Discord channels to IRC channels directly via `/wimsy channel bind`.
 
+## The bridge to Fluxer
+
+`dist/fluxcord/` runs Fluxcord and its account links. Which Discord account a Fluxer author is, is public:
+[The Fluxer account list](docs/FLUXER-LIST.md).
+
 ## Build & Test
 
 ```sh
