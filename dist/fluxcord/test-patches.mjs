@@ -111,7 +111,7 @@ console.log("ok   a linked Fluxer account's mention is its Discord account's; an
 
 // A copy's name: the display name, with the account's own tag beside it (patches/0002), so a name another account
 // took shows whose account wrote it; on Discord a username alone (discriminator "0") is the tag
-const { renderIdentity } = await import(pathToFileURL(path.join(src, "utils/pipeline/render.js")).href);
+const { renderIdentity, fluxerCopyName } = await import(pathToFileURL(path.join(src, "utils/pipeline/render.js")).href);
 const F = { discord: "[D]", fluxer: "[F]" };
 const fluxerCopy = (display, username, discriminator) => ({
   platform: "fluxer",
@@ -132,4 +132,19 @@ const long = (await renderIdentity(fluxerCopy("x".repeat(120), "someone", "0042"
 assert.ok(long.endsWith(" (@someone#0042)") && long.length <= 80, `a long name is cut before the tag: ${long}`);
 assert.equal((await renderIdentity(fluxerCopy("DraVee", "robert", "1234"), null)).username, "DraVee (@robert#1234)");
 console.log("ok   a long name is cut and the tag kept within 80 characters; with no indicator the tag still shows");
+assert.equal((await renderIdentity(fluxerCopy("DraVee", "robert", "0000"), null)).username, "DraVee (@robert#0000)");
+assert.equal((await renderIdentity(fluxerCopy("robert#0000", "robert", "0000"), null)).username, "robert#0000");
+console.log("ok   a Fluxer tag keeps its discriminator, 0000 too");
+
+// A Fluxer webhook's name is anyone's choice: its copy must not end as an account's does
+for (const name of ["robert#1234", "DraVee (@robert#1234)"]) {
+  const hook = { ...fluxerCopy(name, name, "0000"), webhookId: "8" };
+  hook.author.globalName = name;
+  assert.equal((await renderIdentity(hook, F)).username, `${name} (webhook)`);
+}
+assert.equal(fluxerCopyName({ webhookId: "8" }, "robert#1234"), "robert#1234 (webhook)");
+// ThreadMirror's name for a forum post's first message
+assert.equal(fluxerCopyName({ author: { username: "robert", discriminator: "1234" } }, "DraVee"), "DraVee (@robert#1234)");
+assert.match(fs.readFileSync(path.join(src, "utils/ThreadMirror.js"), "utf8"), /fluxerCopyName\(headMessage, guildUser\?\.displayName/);
+console.log("ok   a Fluxer webhook's copy says it is one; a forum post's first message carries its author's tag");
 fs.rmSync(dir, { recursive: true, force: true });
